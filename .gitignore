@@ -1,6 +1,7 @@
 # Default-deny at repo root: only shared/ enters git.
 /*
 !/.gitignore
+!/CLAUDE.md
 !/.markdownlint-cli2.yaml
 !/README*.md
 !/install.sh
@@ -8,7 +9,6 @@
 
 # Noise inside shared/.
 **/.DS_Store
-**/CLAUDE.md
 
 # Local-override convention (anti-typo).
 shared/**/*.local
