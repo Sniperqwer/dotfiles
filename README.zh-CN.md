@@ -138,6 +138,10 @@ rm -rf ~/.config/<tool>          # 不确定先备份
 cd ~/dotfiles && stow -v --restow --target="$HOME/.config" --no-folding shared
 ```
 
+### 在 yazi 中粘贴剪贴板图片
+
+在 yazi 中进入目标目录后按 `Ctrl+V`，macOS 剪贴板中的图片会保存为 `YYYYMMDD-HHMMSS.png`（本地时间；同名时自动追加 `_1`、`_2` …）。随后弹出重命名输入框并预填文件名主体：直接回车保留时间戳名称，按 `Ctrl+U` 清空后可输入新名称（自动补 `.png`）。取消重命名会保留已保存的时间戳图片。依赖 `pngpaste`（`bash install.sh` 会安装，或单独执行 `brew install pngpaste`）。
+
 ### 结构变化后重新 stow（新增 / 删除文件）
 
 ```bash
@@ -157,13 +161,14 @@ stow -D --target="$HOME/.config" --no-folding shared local
 ## 约定
 
 - **local 文件命名**。`local/` 里的文件要么以 `.local` 结尾（如 `config.local`），要么以 `local.` 开头（如 `local.conf`）。`.gitignore` 用 `shared/**/*.local` + `shared/**/local.*` 兜底，防止 local 文件手滑落到 shared 还能进 git。
-- **yazi 插件**。`shared/yazi/plugins/` 下只跟踪 3 个自写插件。`ya pkg install` 装的上游（piper、rich-preview、toggle-pane 等）被 `shared/yazi/plugins/*.yazi/` + `!`-放行 3 个自写的规则挡住。
+- **yazi 插件**。`shared/yazi/plugins/` 下只跟踪 4 个自写插件。`ya pkg install` 装的上游（piper、rich-preview、toggle-pane 等）被 `shared/yazi/plugins/*.yazi/` + `!`-放行 4 个自写的规则挡住。
 - **git 身份**。借助 `includeIf "gitdir:~/dotfiles/"` 规则，`~/dotfiles` 中的 commit 都用公开 noreply 身份（`Sniper <169253722+Sniperqwer@users.noreply.github.com>`），无视当前机器的默认身份。
 - **`CLAUDE.md` 全局 gitignored**。如果要写仓库级 Claude Code 指引，就直接加在本 README 里。
 - **yazi bookmark 槽位**。`shared/yazi/keymap.toml` 预注册了一批 `g+<letter>`：`s w p r i j m n b k t u v x y z q`，全部派发到 `goto-bookmark` 插件。要在某台机器新增跳转，只改 `local/yazi/local.lua`（shared 不动）。未配置的字母会弹通知，不会报错。yazi 内置的 g 导航保留不动：`g+g`、`g+h`、`g+c`、`g+d`、`g+f`、`g+<Space>`。
 - **README 必须与 `shared/` 结构同步**。`shared/git/hooks/pre-commit` 只在 `~/dotfiles` 中通过 `shared/git/dotfiles` 接入，新增或删除 `shared/<tool>/` 顶层目录时，如果没有同时 stage `README.md` 和 `README.zh-CN.md`，commit 会被拦下。有意绕过用 `git commit --no-verify`。
 - **README lint 是仓库局部配置**。`.markdownlint-cli2.yaml` 只配置本仓库 README 的 `markdownlint-cli2` 规则，不是全机器 Markdown 策略。
 - **Typora 依赖**。zsh 的 `md` alias 和 yazi 的 `open-typora` 插件都依赖 Typora。`bash install.sh --cask` 或 `bash install.sh --all` 会安装它。
+- **yazi 图片粘贴依赖**。yazi 的 `paste-image` 插件（文件管理器中的 `Ctrl+V`）通过 `pngpaste` 保存 macOS 剪贴板图片。`bash install.sh`（CLI）会安装它，也可单独执行 `brew install pngpaste`。
 - **zsh 集成有 guard**。`shared/zsh/main.zsh` 只在对应文件或命令存在时初始化可选 brew shell 集成，所以局部 bootstrap 不会让 shell 启动失败。
 
 ## 给 LLM agent 的说明（Claude Code 等）

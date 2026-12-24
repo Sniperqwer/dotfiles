@@ -84,8 +84,9 @@ fi
 
 # ---------- package lists ----------
 CLI_FORMULAS=(
-  # Yazi preview stack
+  # Yazi and related tools
   yazi
+  pngpaste
   glow
   bat
   exiftool

@@ -19,3 +19,4 @@ shared/yazi/plugins/*.yazi/
 !shared/yazi/plugins/open-typora.yazi/
 !shared/yazi/plugins/copy-content.yazi/
 !shared/yazi/plugins/goto-bookmark.yazi/
+!shared/yazi/plugins/paste-image.yazi/

@@ -140,6 +140,10 @@ rm -rf ~/.config/<tool>          # back up first if you're unsure
 cd ~/dotfiles && stow -v --restow --target="$HOME/.config" --no-folding shared
 ```
 
+### Paste a clipboard image in yazi
+
+In yazi, press `Ctrl+V` in the target directory to save the macOS clipboard image as `YYYYMMDD-HHMMSS.png` (local time; collisions get `_1`, `_2`, …). A rename prompt opens with the filename stem prefilled: press `Enter` to keep it, or `Ctrl+U` to clear it and type a new name (`.png` is appended automatically). Canceling keeps the timestamp-named image. Requires `pngpaste` (`bash install.sh` installs it, or `brew install pngpaste`).
+
 ### Restow after structural changes (adding/removing files)
 
 ```bash
@@ -159,13 +163,14 @@ stow -D --target="$HOME/.config" --no-folding shared local
 ## Conventions
 
 - **Local file naming.** Files inside `local/` either end with `.local` (e.g. `config.local`) or start with `local.` (e.g. `local.conf`). `.gitignore` enforces `shared/**/*.local` and `shared/**/local.*` as a typo guard, so a misplaced local file can't sneak into git.
-- **Yazi plugins.** Only the three self-written plugins under `shared/yazi/plugins/` are tracked. Anything `ya pkg install` installs (piper, rich-preview, toggle-pane, …) is blocked by `shared/yazi/plugins/*.yazi/` plus a `!`-allowlist for the three self-written ones.
+- **Yazi plugins.** Only the four self-written plugins under `shared/yazi/plugins/` are tracked. Anything `ya pkg install` installs (piper, rich-preview, toggle-pane, …) is blocked by `shared/yazi/plugins/*.yazi/` plus a `!`-allowlist for the four self-written ones.
 - **Git identity.** Commits in `~/dotfiles` always carry the public GitHub noreply identity (`Sniper <169253722+Sniperqwer@users.noreply.github.com>`) thanks to the `includeIf "gitdir:~/dotfiles/"` rule, regardless of the machine's default identity.
 - **`CLAUDE.md` is gitignored repo-wide.** If you want repo-level Claude Code instructions, add a section here instead.
 - **Yazi bookmark slots.** `shared/yazi/keymap.toml` pre-registers `g+<letter>` for `s w p r i j m n b k t u v x y z q` — they all dispatch to the `goto-bookmark` plugin. To add a new jump on a machine, edit `local/yazi/local.lua` only (no shared change needed). The plugin shows a notification if a letter has no entry. Built-in yazi g-navigations are kept untouched: `g+g`, `g+h`, `g+c`, `g+d`, `g+f`, `g+<Space>`.
 - **README stays in sync with `shared/` structure.** A pre-commit hook at `shared/git/hooks/pre-commit`, wired only for `~/dotfiles` via `shared/git/dotfiles`, blocks any commit that adds or removes a top-level `shared/<tool>/` directory unless both `README.md` and `README.zh-CN.md` are staged. Bypass intentionally with `git commit --no-verify`.
 - **README lint is repo-local.** `.markdownlint-cli2.yaml` configures `markdownlint-cli2` for this repository's READMEs only; it is not a machine-wide Markdown policy.
 - **Typora dependency.** The zsh `md` alias and yazi `open-typora` plugin expect Typora. It is installed by `bash install.sh --cask` or `bash install.sh --all`.
+- **Yazi image paste dependency.** The yazi `paste-image` plugin (`Ctrl+V` in the manager) uses `pngpaste` to save the macOS clipboard image. It is installed by `bash install.sh` (CLI), or separately with `brew install pngpaste`.
 - **Guarded zsh integrations.** `shared/zsh/main.zsh` only initializes optional brew shell integrations when the relevant files or commands exist, so a partial bootstrap does not break shell startup.
 
 ## For LLM agents (Claude Code etc.)
