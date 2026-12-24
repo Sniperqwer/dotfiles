@@ -14,7 +14,7 @@ local get_cwd = ya.sync(function()
 end)
 
 local function reveal(url)
-	ya.emit("reveal", { tostring(url) })
+	ya.emit("reveal", { tostring(url), raw = true })
 end
 
 local function is_writable_error(err)
@@ -25,8 +25,21 @@ local function is_writable_error(err)
 			or err.kind == "ReadOnlyFilesystem")
 end
 
+local function remove_placeholder(url)
+	local ok, err = fs.remove("file", url)
+	if ok or (err and (err.code == 2 or err.kind == "NotFound")) then
+		return true
+	end
+	notify("Failed to remove temporary file " .. tostring(url) .. ": " .. tostring(err), "error")
+	return false
+end
+
 local function entry()
 	local cwd = get_cwd()
+	if not (cwd.spec or cwd).is_regular then
+		notify("Please paste into a local directory")
+		return
+	end
 
 	local which, werr = Command("which"):arg("pngpaste"):output()
 	if not which then
@@ -51,12 +64,12 @@ local function entry()
 
 	local out, oerr = Command("pngpaste"):arg(tostring(saved)):output()
 	if not out then
-		fs.remove("file", saved)
+		remove_placeholder(saved)
 		notify("Failed to run pngpaste: " .. tostring(oerr), "error")
 		return
 	end
 	if not out.status.success then
-		fs.remove("file", saved)
+		remove_placeholder(saved)
 		local stderr = (out.stderr or ""):gsub("%s+$", "")
 		if stderr:lower():find("no image", 1, true) then
 			notify("No image in clipboard")
@@ -83,6 +96,12 @@ local function entry()
 
 	local name = value or ""
 	if name:match("^%s*$") then
+		reveal(saved)
+		return
+	end
+
+	local trimmed = name:match("^%s*(.-)%s*$") or ""
+	if trimmed:lower() == ".png" then
 		reveal(saved)
 		return
 	end
@@ -115,7 +134,7 @@ local function entry()
 
 	local ok, rerr = fs.rename(saved, target)
 	if not ok then
-		fs.remove("file", target)
+		remove_placeholder(target)
 		notify("Failed to rename image: " .. tostring(rerr), "error")
 		reveal(saved)
 		return
