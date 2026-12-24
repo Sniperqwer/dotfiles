@@ -140,7 +140,7 @@ cd ~/dotfiles && stow -v --restow --target="$HOME/.config" --no-folding shared
 
 ### 在 yazi 中粘贴剪贴板图片
 
-在 yazi 中进入目标目录后按 `Ctrl+V`，macOS 剪贴板中的图片会保存为 `YYYYMMDD-HHMMSS.png`（本地时间；同名时自动追加 `_1`、`_2` …）。随后弹出重命名输入框并预填文件名主体：直接回车保留时间戳名称，按 `Ctrl+U` 清空后可输入新名称（自动补 `.png`）。取消重命名会保留已保存的时间戳图片。依赖 `pngpaste`（`bash install.sh` 会安装，或单独执行 `brew install pngpaste`）。
+在 yazi 中进入目标目录后按 `Ctrl+V`，macOS 剪贴板中的图片会保存为 `YYYYMMDD-HHMMSS.png`（本地时间；同名时自动追加 `_1`、`_2` …）。随后弹出重命名输入框并预填文件名主体：直接回车保留时间戳名称，按 `Ctrl+U` 清空后可输入新名称（自动补 `.png`）。取消重命名会保留已保存的时间戳图片。保存期间如果切换了目录或标签页，图片仍会以时间戳名称保存，但不会弹出重命名框或强制跳转；粘贴进行中重复按 `Ctrl+V` 会被忽略。依赖 `pngpaste`（`bash install.sh` 会安装，或单独执行 `brew install pngpaste`）。
 
 ### 结构变化后重新 stow（新增 / 删除文件）
 

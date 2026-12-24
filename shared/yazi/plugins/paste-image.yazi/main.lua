@@ -9,13 +9,36 @@ local function notify(content, level)
 	}
 end
 
-local get_cwd = ya.sync(function()
-	return cx.active.current.cwd
+local get_context = ya.sync(function()
+	return cx.active.id.value, cx.active.current.cwd
 end)
 
-local function reveal(url)
-	ya.emit("reveal", { tostring(url), raw = true })
+local same_context = ya.sync(function(_, tab, cwd)
+	return cx.active.id.value == tab
+		and tostring(cx.active.current.cwd) == cwd
+		and tostring(cx.layer) == "mgr"
+		and tostring(cx.active.mode) == "normal"
+end)
+
+local function reveal_if_here(tab, cwd, url)
+	if same_context(tab, cwd) then
+		ya.emit("reveal", { tostring(url), raw = true })
+	else
+		notify("Image saved to " .. tostring(url), "info")
+	end
 end
+
+local try_lock = ya.sync(function(state)
+	if state.busy then
+		return false
+	end
+	state.busy = true
+	return true
+end)
+
+local unlock = ya.sync(function(state)
+	state.busy = false
+end)
 
 local function is_writable_error(err)
 	return err
@@ -34,20 +57,29 @@ local function remove_placeholder(url)
 	return false
 end
 
-local function entry()
-	local cwd = get_cwd()
+local function trim_name(name)
+	local fullwidth = "\227\128\128"
+	while true do
+		local before = name
+		name = name:gsub("^%s+", ""):gsub("%s+$", "")
+		if name:sub(1, 3) == fullwidth then
+			name = name:sub(4)
+		end
+		if #name >= 3 and name:sub(-3) == fullwidth then
+			name = name:sub(1, -4)
+		end
+		if name == before then
+			return name
+		end
+	end
+end
+
+local function run()
+	local tab, cwd = get_context()
+	local dir = tostring(cwd)
+
 	if not (cwd.spec or cwd).is_regular then
 		notify("Please paste into a local directory")
-		return
-	end
-
-	local which, werr = Command("which"):arg("pngpaste"):output()
-	if not which then
-		notify("Failed to check pngpaste: " .. tostring(werr), "error")
-		return
-	end
-	if not which.status.success then
-		notify("pngpaste is not installed. Run: brew install pngpaste", "error")
 		return
 	end
 
@@ -65,7 +97,13 @@ local function entry()
 	local out, oerr = Command("pngpaste"):arg(tostring(saved)):output()
 	if not out then
 		remove_placeholder(saved)
-		notify("Failed to run pngpaste: " .. tostring(oerr), "error")
+		local reason = tostring(oerr)
+		local lower = reason:lower()
+		if lower:find("no such file", 1, true) or lower:find("not found", 1, true) then
+			notify("pngpaste is not installed. Run: brew install pngpaste", "error")
+		else
+			notify("Failed to run pngpaste: " .. reason, "error")
+		end
 		return
 	end
 	if not out.status.success then
@@ -80,6 +118,11 @@ local function entry()
 		return
 	end
 
+	if not same_context(tab, dir) then
+		notify("Image saved to " .. tostring(saved), "info")
+		return
+	end
+
 	local default_name = saved.name or (stamp .. ".png")
 	local default_stem = saved.stem or stamp
 	local value, event = ya.input {
@@ -90,25 +133,19 @@ local function entry()
 	}
 
 	if event ~= 1 then
-		reveal(saved)
+		reveal_if_here(tab, dir, saved)
 		return
 	end
 
-	local name = value or ""
-	if name:match("^%s*$") then
-		reveal(saved)
-		return
-	end
-
-	local trimmed = name:match("^%s*(.-)%s*$") or ""
-	if trimmed:lower() == ".png" then
-		reveal(saved)
+	local name = trim_name(value or "")
+	if name == "" or name == "." or name == ".." or name:lower() == ".png" then
+		reveal_if_here(tab, dir, saved)
 		return
 	end
 
 	if name:find("/", 1, true) or name:find("\0", 1, true) then
-		notify("Invalid filename: '/' is not allowed", "error")
-		reveal(saved)
+		notify("Invalid filename: '/' and NUL are not allowed", "error")
+		reveal_if_here(tab, dir, saved)
 		return
 	end
 
@@ -117,7 +154,7 @@ local function entry()
 	end
 
 	if name == default_name then
-		reveal(saved)
+		reveal_if_here(tab, dir, saved)
 		return
 	end
 
@@ -128,7 +165,7 @@ local function entry()
 		else
 			notify("Failed to rename image: " .. tostring(terr), "error")
 		end
-		reveal(saved)
+		reveal_if_here(tab, dir, saved)
 		return
 	end
 
@@ -136,11 +173,22 @@ local function entry()
 	if not ok then
 		remove_placeholder(target)
 		notify("Failed to rename image: " .. tostring(rerr), "error")
-		reveal(saved)
+		reveal_if_here(tab, dir, saved)
 		return
 	end
 
-	reveal(target)
+	reveal_if_here(tab, dir, target)
+end
+
+local function entry()
+	if not try_lock() then
+		return
+	end
+	local ok, err = pcall(run)
+	unlock()
+	if not ok then
+		notify("Paste image failed: " .. tostring(err), "error")
+	end
 end
 
 return { entry = entry }

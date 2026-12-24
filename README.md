@@ -142,7 +142,7 @@ cd ~/dotfiles && stow -v --restow --target="$HOME/.config" --no-folding shared
 
 ### Paste a clipboard image in yazi
 
-In yazi, press `Ctrl+V` in the target directory to save the macOS clipboard image as `YYYYMMDD-HHMMSS.png` (local time; collisions get `_1`, `_2`, …). A rename prompt opens with the filename stem prefilled: press `Enter` to keep it, or `Ctrl+U` to clear it and type a new name (`.png` is appended automatically). Canceling keeps the timestamp-named image. Requires `pngpaste` (`bash install.sh` installs it, or `brew install pngpaste`).
+In yazi, press `Ctrl+V` in the target directory to save the macOS clipboard image as `YYYYMMDD-HHMMSS.png` (local time; collisions get `_1`, `_2`, …). A rename prompt opens with the filename stem prefilled: press `Enter` to keep it, or `Ctrl+U` to clear it and type a new name (`.png` is appended automatically). Canceling keeps the timestamp-named image. If you switch directory or tab while the image is saving, it is still saved under the timestamp name without opening the rename prompt or moving you back; repeated presses while a paste is in progress are ignored. Requires `pngpaste` (`bash install.sh` installs it, or `brew install pngpaste`).
 
 ### Restow after structural changes (adding/removing files)
 
