@@ -51,17 +51,18 @@ dotfiles/
 
 ## 新机器快速部署
 
-要求：macOS 和 Homebrew（见 [brew.sh](https://brew.sh)）。`stow` 及其它 CLI 依赖可通过下面第 2 步的 `install.sh` 一并安装。
-请克隆到 `~/dotfiles`，pre-commit 钩子会检查这个路径。已经部署过的机器请在 **`git pull` 前**完成[已有克隆的迁移](#已有克隆的迁移)。
+需要 macOS 和 [Homebrew](https://brew.sh)。已经部署过的机器请在 **`git pull` 前**完成[已有克隆的迁移](#已有克隆的迁移)。
+
+**第 1 步** 克隆到 `~/dotfiles`，pre-commit 钩子会检查这个路径。
 
 ```bash
-# 1. Clone
 git clone git@github.com:Sniperqwer/dotfiles.git ~/dotfiles
+```
 
-# 2. （可选）安装本仓库依赖的 brew 包。
-#    详见 `bash install.sh -h`。若你自己管理 brew 包，跳过即可。
-cd ~/dotfiles && bash install.sh        # 仅装 CLI
-# bash install.sh --all                  # CLI + cask（Ghostty、WezTerm、Karabiner、Typora、字体）
+**第 2 步（可选）** 安装 Stow 等命令行工具。若还要安装 Ghostty、WezTerm、Karabiner、Typora 和字体，在命令末尾加 `--all`。用 `bash install.sh -h` 查看其他选项。
+
+```bash
+cd ~/dotfiles && bash install.sh
 ```
 
 ### 首次部署前检查 Git 配置
@@ -93,14 +94,17 @@ git var GIT_COMMITTER_IDENT
 
 ### 备份和部署
 
-**仅首次部署运行下面这段命令。** 先退出可能写入配置的应用。第 3 步会移走下列工具已有的整个配置目录，包括旧插件和单机配置。如果目录是符号链接，只移动链接本身。记下打印的备份路径。日常更新请直接使用下文的重新部署命令。
+**仅首次部署时整段执行第 3–6 步。** 先退出可能写入配置的应用。日常更新请使用下文的重新部署命令。
+
+- **第 3 步** 创建 `~/.config`，将下列工具已有的配置目录整体移到备份中，包括旧插件和单机配置。如果目录是符号链接，只移动链接本身。记下打印的备份路径。
+- **第 4、5 步** 先部署 `shared/`，再部署 `local/`（如果存在）。
+- **第 6 步** 在这个克隆的 `.git/config` 中启用 noreply 身份和钩子。
 
 ```bash
 (
   set -e
   cd ~/dotfiles
 
-  # 3. 创建目标目录，按需备份已有配置
   mkdir -p "$HOME/.config"
   backup=""
   for tool in ghostty git karabiner starship wezterm yazi zsh; do
@@ -113,15 +117,11 @@ git var GIT_COMMITTER_IDENT
     mv "$src" "$backup/"
   done
 
-  # 4. 部署 shared
   stow -v --target="$HOME/.config" --no-folding shared
-
-  # 5. 仅在 local/ 存在时部署单机配置
   if [[ -d local ]]; then
     stow -v --target="$HOME/.config" --no-folding local
   fi
 
-  # 6. 在这个克隆的 .git/config 中启用 noreply 身份和钩子
   git -C ~/dotfiles config --local --fixed-value --replace-all \
     include.path '~/.config/git/dotfiles' '~/.config/git/dotfiles'
 )
@@ -129,26 +129,26 @@ git var GIT_COMMITTER_IDENT
 
 第 6 步可以单独重复执行。第二个路径用于精确匹配，Git 只合并完全相同的条目，保留其他 `include.path`。
 
+**第 7 步** 验证 GitHub noreply 邮箱和钩子路径 `~/.config/git/hooks`。
+
 ```bash
-# 7. 验证 GitHub noreply 邮箱和 ~/.config/git/hooks
 git -C ~/dotfiles config --show-scope --show-origin --get user.email
 git -C ~/dotfiles config --show-scope --show-origin --get core.hooksPath
 git -C ~/dotfiles var GIT_AUTHOR_IDENT
 git -C ~/dotfiles var GIT_COMMITTER_IDENT
-ls -l ~/.config/git/hooks/pre-commit             # → 指向 shared/git/hooks/ 的符号链接
+ls -l ~/.config/git/hooks/pre-commit
 [ -x ~/.config/git/hooks/pre-commit ] && echo "hook executable: yes"
-
-#    如果钩子存在但缺少执行权限，手动补回执行位
-#    chmod +x ~/dotfiles/shared/git/hooks/pre-commit
 ```
 
 邮箱和钩子路径都应显示 `local`。作者和提交者都应为 `Sniper <169253722+Sniperqwer@users.noreply.github.com>`。如有偏差，先[排查身份覆盖](#排错)再提交。回到[部署前检查过的普通仓库](#首次部署前检查-git-配置)复查身份，dotfiles 的仓库级设置可能掩盖全局配置缺失。
 
-```bash
-# 8. 确认 ~/.zshrc 加载了 main.zsh，若没有就加上下面这行
-#    source "$HOME/.config/zsh/main.zsh"
+`pre-commit` 应链接到 `shared/git/hooks/pre-commit`。如果链接正确但缺少执行权限，运行 `chmod +x ~/dotfiles/shared/git/hooks/pre-commit`。
 
-# 9. （仅 yazi）安装 package.toml 里声明的上游插件
+**第 8 步** 检查 `~/.zshrc`，如果还没有加载 `main.zsh`，在文件中添加 `source "$HOME/.config/zsh/main.zsh"`。
+
+**第 9 步（仅 Yazi）** 安装 `package.toml` 中声明的上游插件。
+
+```bash
 cd ~/.config/yazi && ya pkg install
 ```
 
@@ -336,6 +336,6 @@ readlink ~/.config/<tool>/<file>        # 确认符号链接指向
 
 - **dotfiles 的邮箱或钩子路径不对**。检查[仓库级 include](#已有克隆的迁移) 和链接。用 `git -C ~/dotfiles config --show-scope --show-origin --get-all user.email` 查看加载顺序。即使 `user.email` 正确，`author.email`、`committer.email` 或环境变量 `GIT_AUTHOR_EMAIL`、`GIT_COMMITTER_EMAIL` 仍可能改变提交身份。核对这些设置，重新运行两条 `git var`。排查钩子时把查询键名换成 `core.hooksPath`。
 - **首次部署时 Stow 报冲突**。Stow 可以复用已有的实体目录。检查报错指出的路径，将冲突文件或外部链接移到备份中。如果两个包提供了同一路径，先解决重名。回到 `~/dotfiles`，从失败的部署步骤继续，跳过第 3 步的备份。
-- **删除整个工具目录后仍有失效链接**。普通 `-R` 可能跳过包中已不存在的目录。运行 `cd ~/dotfiles && stow -v -R --compat --target="$HOME/.config" --no-folding shared`，让 Stow 在卸载阶段扫描整个目标目录。如果删的是 `local/` 下的工具目录，且 `local/` 仍在，将命令末尾的 `shared` 换成 `local`。
+- **删除整个工具目录后仍有失效链接**。普通 `-R` 可能跳过包中已不存在的目录。先用 `cd ~/dotfiles && stow -n -v -R --compat --no-folding -t "$HOME/.config" shared` 预览。`--compat` 会扫描整个目标目录，可能连其他包的失效链接也一起清理。核对 `UNLINK` 和 `LINK`，确认后去掉 `-n` 再执行。如果删的是 `local/` 下的工具目录，且 `local/` 仍在，将命令末尾的 `shared` 换成 `local`。
 - **pre-commit hook 拦下了 commit，提示 README 未同步**：你新增或删除了 `shared/<tool>/` 顶层目录。更新 `README.md` 和 `README.zh-CN.md`，把两份都 stage 后再提交；只有明确要绕过时才用 `--no-verify`。
 - **yazi 里按 `g+s`（或任意 `g+<letter>`）提示 "No bookmark for: X"**：在 `local/yazi/local.lua` 里加 `X = "..."`。shared keymap 中所有保留字母都派发到 bookmark 插件，路径由 local 提供。
