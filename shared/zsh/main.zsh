@@ -37,5 +37,6 @@ command -v starship >/dev/null 2>&1 && eval "$(starship init zsh)"
 command -v zoxide >/dev/null 2>&1 && eval "$(zoxide init zsh)"
 
 # Load machine-local overrides if present.
-[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/zsh/local.zsh" ] \
-  && source "${XDG_CONFIG_HOME:-$HOME/.config}/zsh/local.zsh"
+if [[ -f "$HOME/.config/zsh/local.zsh" ]]; then
+  source "$HOME/.config/zsh/local.zsh"
+fi

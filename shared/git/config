@@ -19,7 +19,3 @@
 # Load machine-local overrides if present.
 [include]
 	path = ~/.config/git/config.local
-
-# Per-repo settings for ~/dotfiles itself.
-[includeIf "gitdir:~/dotfiles/"]
-	path = ~/.config/git/dotfiles
