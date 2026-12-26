@@ -18,7 +18,7 @@ dotfiles/
 ├── install.sh                ← optional brew bootstrap (formulas + casks)
 └── shared/                    ← tracked, portable across machines
     ├── ghostty/config
-    ├── git/{config, dotfiles, ignore, gitignore_global, identity-personal, hooks/}
+    ├── git/{config, dotfiles, gitignore_global, identity-personal, hooks/}
     ├── karabiner/karabiner.json
     ├── starship/starship.toml
     ├── wezterm/wezterm.lua
@@ -51,66 +51,144 @@ Both `shared/` and `local/` are independent stow packages. After stow, `~/.confi
 
 ## Quick start (new machine)
 
-Requires macOS and Homebrew (see [brew.sh](https://brew.sh)). `stow` and other CLI deps can be installed via `install.sh` in step 2.
-This repo is designed for the clone path `~/dotfiles`; the dotfiles-only Git hook and identity include intentionally target that path.
+Requires macOS and [Homebrew](https://brew.sh). If you've already deployed these dotfiles, [migrate the existing clone](#migrate-an-existing-clone) **before running `git pull`**.
+
+**Step 1.** Clone into `~/dotfiles` so the pre-commit hook recognizes the repository.
 
 ```bash
-# 1. Clone
 git clone git@github.com:Sniperqwer/dotfiles.git ~/dotfiles
-
-# 2. (Optional) Install the brew packages this repo depends on.
-#    See `bash install.sh -h` for flags. Skip if you manage brew packages yourself.
-cd ~/dotfiles && bash install.sh        # CLI only
-# bash install.sh --all                  # CLI + casks (Ghostty, WezTerm, Karabiner, Typora, font)
-
-# 3. If ~/.config/<tool> already exists as a real directory, back it up first
-#    and remove it so stow has a clean target:
-#    cp -aR ~/.config ~/.config.bak.$(date +%F)
-#    rm -rf ~/.config/{ghostty,git,karabiner,starship,wezterm,yazi,zsh}
-
-# 4. Deploy shared (mandatory)
-cd ~/dotfiles
-stow -v --target="$HOME/.config" --no-folding shared
-
-# 5. Deploy local (only if you've created one — on machines that need per-machine overrides)
-[ -d local ] && stow -v --target="$HOME/.config" --no-folding local
-
-# 6. Make sure ~/.zshrc sources the deployed main.zsh
-#    (add the line below if it isn't there):
-#    source "$HOME/.config/zsh/main.zsh"
-
-# 7. (yazi only) install upstream plugins listed in package.toml
-cd ~/.config/yazi && ya pkg install
-
-# 8. Verify the pre-commit hook is wired up (README sync guard).
-#    `shared/git/config` loads `shared/git/dotfiles` only for `~/dotfiles`;
-#    that file sets `core.hooksPath = ~/.config/git/hooks`. The hook is committed
-#    with mode 100755, so git preserves the +x bit on clone — no chmod needed in
-#    normal cases.
-git -C ~/dotfiles config core.hooksPath          # → ~/.config/git/hooks
-ls -l ~/.config/git/hooks/pre-commit             # → symlink into shared/git/hooks/
-[ -x ~/.config/git/hooks/pre-commit ] && echo "hook executable: yes"
-
-#    If the last check prints nothing (e.g. you copied the file by hand, or git's
-#    core.fileMode is off on this filesystem), restore the bit:
-#    chmod +x ~/dotfiles/shared/git/hooks/pre-commit
 ```
 
-`--no-folding` is required — it keeps `~/.config/<tool>/` as a real directory, so karabiner-elements and `ya pkg install` can write their own files there without contaminating this repo.
+**Step 2 (optional).** Install Stow and the other CLI tools. Append `--all` to also install Ghostty, WezTerm, Karabiner, Typora, and the font. See `bash install.sh -h` for other options.
+
+```bash
+cd ~/dotfiles && bash install.sh
+```
+
+### Check Git before first deployment
+
+Step 3 moves the entire `~/.config/git/` directory. Check both files, any symlink targets, and the sources Git actually reads. These commands list configuration keys and origins without changing anything.
+
+```bash
+for file in "$HOME/.gitconfig" "$HOME/.config/git/config"; do
+  if [[ -e "$file" || -L "$file" ]]; then
+    ls -ld "$file"
+  fi
+done
+printf 'XDG_CONFIG_HOME=%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}"
+printf 'GIT_CONFIG_GLOBAL=%s\n' "${GIT_CONFIG_GLOBAL-unset}"
+git -C "$HOME" config --includes --list --show-scope --show-origin --name-only
+```
+
+**Check paths.** Stow targets `~/.config`. If `XDG_CONFIG_HOME` points elsewhere or `GIT_CONFIG_GLOBAL` is set, Git may skip `~/.config/git/config`. In that case, keep the existing global settings in place and pause before step 3 until you know how other repositories will load the migrated settings.
+
+**Record your usual identity.** Before changing any files, run the commands below in an unrelated repository without its own identity, if you have one. Conditional includes may apply only in that repository. Repeat the checks there after deployment.
+
+```bash
+git config --show-scope --show-origin --get user.email
+git var GIT_AUTHOR_IDENT
+git var GIT_COMMITTER_IDENT
+```
+
+Review the `global` sources above and the files they include. Merge shareable settings into `~/dotfiles/shared/git/config` and put your machine's identity and private settings in `~/dotfiles/local/git/config.local`. If retiring `~/.gitconfig`, verify the migrated settings, back it up separately with `mv`, and record its location. Keeping it may override matching settings in `~/.config/git/config`.
+
+### Back up and deploy
+
+**Run steps 3–6 as one block on the first deployment only.** Quit any apps that may write to their configs. For routine updates, use the restow instructions below.
+
+- **Step 3.** Create `~/.config` and move each listed tool's entire existing config directory into a backup, including old plugins and local overrides. For symlinked directories, move only the link. Save the printed backup path.
+- **Steps 4 and 5.** Deploy `shared/` first, then `local/` if it exists.
+- **Step 6.** Enable the noreply identity and hooks in this clone's `.git/config`.
+
+```bash
+(
+  set -e
+  cd ~/dotfiles
+
+  mkdir -p "$HOME/.config"
+  backup=""
+  for tool in ghostty git karabiner starship wezterm yazi zsh; do
+    src="$HOME/.config/$tool"
+    [[ -d "$src" || -L "$src" ]] || continue
+    if [[ -z "$backup" ]]; then
+      backup=$(mktemp -d "$HOME/.config.bak.XXXXXX")
+      echo "Backup directory $backup"
+    fi
+    mv "$src" "$backup/"
+  done
+
+  stow -v --target="$HOME/.config" --no-folding shared
+  if [[ -d local ]]; then
+    stow -v --target="$HOME/.config" --no-folding local
+  fi
+
+  git -C ~/dotfiles config --local --fixed-value --replace-all \
+    include.path '~/.config/git/dotfiles' '~/.config/git/dotfiles'
+)
+```
+
+You can repeat step 6 on its own. The second path is an exact match filter, so Git consolidates identical entries and preserves other `include.path` values.
+
+**Step 7.** Verify the GitHub noreply email and the hooks path `~/.config/git/hooks`.
+
+```bash
+git -C ~/dotfiles config --show-scope --show-origin --get user.email
+git -C ~/dotfiles config --show-scope --show-origin --get core.hooksPath
+git -C ~/dotfiles var GIT_AUTHOR_IDENT
+git -C ~/dotfiles var GIT_COMMITTER_IDENT
+ls -l ~/.config/git/hooks/pre-commit
+[ -x ~/.config/git/hooks/pre-commit ] && echo "hook executable: yes"
+```
+
+The email and hooks path should both have `local` scope. The author and committer should both be `Sniper <169253722+Sniperqwer@users.noreply.github.com>`. [Resolve any mismatch](#troubleshooting) before committing. Repeat the [identity checks in the other repository](#check-git-before-first-deployment) because dotfiles' local settings can mask missing global defaults.
+
+`pre-commit` should link to `shared/git/hooks/pre-commit`. If the link is correct but the hook lacks execute permission, run `chmod +x ~/dotfiles/shared/git/hooks/pre-commit`.
+
+**Step 8.** If `~/.zshrc` doesn't already load `main.zsh`, add `source "$HOME/.config/zsh/main.zsh"` to that file.
+
+**Step 9 (Yazi only).** Install the upstream plugins listed in `package.toml`.
+
+```bash
+cd ~/.config/yazi && ya pkg install
+```
+
+Keep `--no-folding` so `~/.config/<tool>/` stays a real directory. New files created by tools stay there. Writing directly through an existing symlink still changes its source file in the repo.
+
+## Migrate an existing clone
+
+**Set up and verify the repository include on each machine before pulling this change.** The previous deployment already provides the files. This update removes the global `includeIf`, and `git pull` itself can create commits during a merge or rebase. Skip the first-time directory backup.
+
+```bash
+git -C ~/dotfiles config --local --fixed-value --replace-all \
+  include.path '~/.config/git/dotfiles' '~/.config/git/dotfiles'
+
+git -C ~/dotfiles config --show-scope --show-origin --get user.email
+git -C ~/dotfiles config --show-scope --show-origin --get core.hooksPath
+git -C ~/dotfiles var GIT_AUTHOR_IDENT
+git -C ~/dotfiles var GIT_COMMITTER_IDENT
+```
+
+1. Check that the first two results show `local` scope, with the email from `~/.config/git/identity-personal` and the hooks path set to `~/.config/git/hooks`. Both `git var` commands should show `Sniper <169253722+Sniperqwer@users.noreply.github.com>`. Restow shared if links are missing and [resolve any identity mismatch](#troubleshooting) before proceeding.
+2. If you used a custom `XDG_CONFIG_HOME`, check the old `$XDG_CONFIG_HOME/zsh/local.zsh`. If it differs from `~/dotfiles/local/zsh/local.zsh`, manually merge the settings you need into the latter and restow local. The updated Zsh config only loads `~/.config/zsh/local.zsh`.
+3. Once the checks pass, run `git -C ~/dotfiles pull`. Repeat the four verification commands after updating. If a merge or rebase stops, recheck the identities before continuing.
+
+**Already pulled this change?** Run the setup and checks above before committing or continuing a merge or rebase. Updating the config leaves existing commits unchanged, and a rebase normally preserves the original author. Before pushing, inspect recent author and committer emails with `git -C ~/dotfiles log -5 --format='%h %ae %ce'`.
 
 ## What's tracked + load mechanism
 
+This repo uses `~/.config` as its fixed config directory. Setting `XDG_CONFIG_HOME` leaves the explicit paths below unchanged.
+
 | Tool      | shared entry                          | local override                 | Bridge                                                                    |
 |-----------|---------------------------------------|--------------------------------|---------------------------------------------------------------------------|
-| zsh       | `shared/zsh/main.zsh`                 | `local/zsh/local.zsh`          | `[ -f .../local.zsh ] && source` at the end of `main.zsh`                 |
+| zsh       | `shared/zsh/main.zsh`                 | `local/zsh/local.zsh`          | `main.zsh` sources `~/.config/zsh/local.zsh` at the end if it exists       |
 | git       | `shared/git/config`                   | `local/git/config.local`       | `[include] path = ~/.config/git/config.local`                             |
-| git (dotfiles) | `shared/git/dotfiles`, `shared/git/identity-personal` | — | `[includeIf "gitdir:~/dotfiles/"]` loads dotfiles-only hooks + public noreply identity |
+| git (dotfiles) | `shared/git/dotfiles`, `shared/git/identity-personal` | — | `include.path` in `~/dotfiles/.git/config` loads `~/.config/git/dotfiles`, which includes the public identity |
 | ghostty   | `shared/ghostty/config`               | `local/ghostty/local.conf`     | `config-file = ?local.conf` (the `?` prefix makes it optional)            |
 | wezterm   | `shared/wezterm/wezterm.lua`          | `local/wezterm/local.lua`      | `pcall(dofile, "~/.config/wezterm/local.lua")` returns a mutator function |
 | yazi      | `shared/yazi/{*.toml, plugins/}`      | `local/yazi/local.lua`         | shared keymap pre-registers `g+<letter>` slots that all dispatch to the `goto-bookmark` plugin; the plugin reads `local.lua` via `pcall(dofile, ...)` — local just edits `local.lua` |
 | karabiner | `shared/karabiner/karabiner.json`     | —                              | (no include mechanism; keep all rules in shared)                          |
 | starship  | `shared/starship/starship.toml`       | —                              | (theme only; no per-machine overrides)                                    |
-| git-hooks | `shared/git/hooks/pre-commit`         | —                              | `core.hooksPath = ~/.config/git/hooks` in `shared/git/dotfiles`, loaded only for `~/dotfiles` |
+| git-hooks | `shared/git/hooks/pre-commit`         | —                              | `shared/git/dotfiles` sets `core.hooksPath = ~/.config/git/hooks` for this repository |
 
 ## Common tasks
 
@@ -133,11 +211,21 @@ Example: personal directory shortcuts such as `alias gs='cd ~/self/'` belong in 
 
 ### Add a new tool to shared
 
+Replace the sample tool and file names with your own. Copy only a config you can share publicly and move the entire original directory into the backup.
+
 ```bash
-mkdir -p ~/dotfiles/shared/<tool>
-cp ~/.config/<tool>/<file> ~/dotfiles/shared/<tool>/<file>
-rm -rf ~/.config/<tool>          # back up first if you're unsure
-cd ~/dotfiles && stow -v --restow --target="$HOME/.config" --no-folding shared
+(
+  set -e
+  cd ~/dotfiles
+  tool=mytool
+  file=config.toml
+  mkdir -p "shared/$tool"
+  cp "$HOME/.config/$tool/$file" "shared/$tool/"
+  backup=$(mktemp -d "$HOME/.config.bak.XXXXXX")
+  echo "Backup directory $backup"
+  mv "$HOME/.config/$tool" "$backup/"
+  stow -v --restow --target="$HOME/.config" --no-folding shared
+)
 ```
 
 ### Paste a clipboard image in yazi
@@ -147,24 +235,44 @@ In yazi, press `Ctrl+V` in the target directory to save the macOS clipboard imag
 ### Restow after structural changes (adding/removing files)
 
 ```bash
-cd ~/dotfiles
-stow -v -R --target="$HOME/.config" --no-folding shared
-stow -v -R --target="$HOME/.config" --no-folding local
+(
+  set -e
+  cd ~/dotfiles
+  stow -v -R --target="$HOME/.config" --no-folding shared
+  if [[ -d local ]]; then
+    stow -v -R --target="$HOME/.config" --no-folding local
+  fi
+)
 ```
 
 ### Uninstall (revert to a plain `~/.config`)
 
 ```bash
-cd ~/dotfiles
-stow -D --target="$HOME/.config" --no-folding shared local
-# Then restore from your ~/.config.bak.* backup or set the configs up manually.
+(
+  set -e
+  cd ~/dotfiles
+  stow -D --target="$HOME/.config" --no-folding shared
+  if [[ -d local ]]; then
+    stow -D --target="$HOME/.config" --no-folding local
+  fi
+  if git config --local --fixed-value --get-all include.path '~/.config/git/dotfiles' >/dev/null; then
+    git config --local --fixed-value --unset-all include.path '~/.config/git/dotfiles'
+  fi
+)
 ```
+
+Uninstalling removes the Stow links and this clone's `~/.config/git/dotfiles` include, leaving other Git includes intact.
+
+- If a tool directory was removed from a package, a normal `-D` can leave broken links. Only if links remain, preview cleanup with `cd ~/dotfiles && stow -n -v -D --compat --no-folding -t "$HOME/.config" shared`. This scans the entire target tree and can list broken links into other packages. Review every `UNLINK` before rerunning without `-n`. For local, substitute `local` for the final `shared` only if `local/` still exists.
+- If you added `source "$HOME/.config/zsh/main.zsh"` to `~/.zshrc` in step 8, remove that line before opening a new terminal.
+- Move the tool directories back individually from the recorded `~/.config.bak.*` backup. Restore the separate `~/.gitconfig` backup if needed. Check any existing files, directories or symlinks first and merge or move them aside to avoid overwriting or nesting. Recheck your Git identity in an unrelated repository.
 
 ## Conventions
 
 - **Local file naming.** Files inside `local/` either end with `.local` (e.g. `config.local`) or start with `local.` (e.g. `local.conf`). `.gitignore` enforces `shared/**/*.local` and `shared/**/local.*` as a typo guard, so a misplaced local file can't sneak into git.
 - **Yazi plugins.** Only the four self-written plugins under `shared/yazi/plugins/` are tracked. Anything `ya pkg install` installs (piper, rich-preview, toggle-pane, …) is blocked by `shared/yazi/plugins/*.yazi/` plus a `!`-allowlist for the four self-written ones.
-- **Git identity.** Commits in `~/dotfiles` always carry the public GitHub noreply identity (`Sniper <169253722+Sniperqwer@users.noreply.github.com>`) thanks to the `includeIf "gitdir:~/dotfiles/"` rule, regardless of the machine's default identity.
+- **Git identity.** The public identity (`Sniper <169253722+Sniperqwer@users.noreply.github.com>`) and hooks path loaded through `~/dotfiles/.git/config` take precedence over global defaults. Other repositories keep their own settings.
+- **Global Git writes.** When `~/.gitconfig` is absent, `git config --global` may write through the symlink to `shared/git/config`. Use it only for shareable settings. Keep your machine's identity and private settings in `local/git/config.local` and review `git diff --cached` before committing.
 - **`CLAUDE.md` is gitignored repo-wide.** If you want repo-level Claude Code instructions, add a section here instead.
 - **Yazi bookmark slots.** `shared/yazi/keymap.toml` pre-registers `g+<letter>` for `s w p r i j m n b k t u v x y z q` — they all dispatch to the `goto-bookmark` plugin. To add a new jump on a machine, edit `local/yazi/local.lua` only (no shared change needed). The plugin shows a notification if a letter has no entry. Built-in yazi g-navigations are kept untouched: `g+g`, `g+h`, `g+c`, `g+d`, `g+f`, `g+<Space>`.
 - **README stays in sync with `shared/` structure.** A pre-commit hook at `shared/git/hooks/pre-commit`, wired only for `~/dotfiles` via `shared/git/dotfiles`, blocks any commit that adds or removes a top-level `shared/<tool>/` directory unless both `README.md` and `README.zh-CN.md` are staged. Bypass intentionally with `git commit --no-verify`.
@@ -195,7 +303,7 @@ stow -D --target="$HOME/.config" --no-folding shared local
 ```bash
 git ls-files                            # everything tracked
 rg -l '~/\.config/' shared/             # files that reference deployed paths
-git config --show-origin user.email     # which file is providing identity
+git config --show-scope --show-origin --get user.email  # scope and source of the effective email
 markdownlint-cli2 README.md README.zh-CN.md
 readlink ~/.config/<tool>/<file>        # confirm the symlink target
 ```
@@ -205,8 +313,29 @@ readlink ~/.config/<tool>/<file>        # confirm the symlink target
 ## Troubleshooting
 
 - **`g w` in yazi shows "No bookmark key given".** The `goto-bookmark` plugin's entry signature must be `function entry(self, job)` — yazi 26.x passes `self` as the first argument. Verify the plugin file if this regresses after a yazi upgrade.
-- **Karabiner-Elements wrote a real file over the symlink.** The GUI sometimes does an atomic rename, replacing the symlink. Move your changes back into `shared/karabiner/karabiner.json` and run `stow -R --no-folding shared`.
-- **`git config user.email` returns the machine-default address inside `~/dotfiles` instead of the repo's noreply identity.** The `includeIf "gitdir:~/dotfiles/"` rule needs the trailing slash and the exact path, and `~/.config/git/dotfiles` must exist after restowing `shared/`. Verify with `git config --show-origin user.email` inside the repo.
-- **Stow reports a conflict on first deploy.** A pre-existing real directory is at the target path. Back it up, `rm -rf` it, then re-stow.
+- **Karabiner-Elements replaced the symlink with a regular file**
+
+  The GUI may replace the symlink through an atomic rename when saving changes. Quit Karabiner-Elements and confirm that `~/.config/karabiner/karabiner.json` is now a regular file. Compare both configs and merge any changes you want to share into `~/dotfiles/shared/karabiner/karabiner.json`. Move the regular file into a backup, then restow shared.
+
+  ```bash
+  (
+    set -e
+    cd ~/dotfiles
+    config="$HOME/.config/karabiner/karabiner.json"
+
+    [[ -f "$config" && ! -L "$config" ]] || exit 1
+
+    backup=$(mktemp -d "$HOME/.config.bak.XXXXXX")
+    echo "Backup directory $backup"
+    mv "$config" "$backup/"
+
+    stow -v -R --target="$HOME/.config" --no-folding shared
+    readlink "$config"
+  )
+  ```
+
+- **Wrong email or hooks path in dotfiles.** Check the [repository include](#migrate-an-existing-clone) and symlinks. Run `git -C ~/dotfiles config --show-scope --show-origin --get-all user.email` to see the load order. Even if `user.email` is correct, `author.email`, `committer.email`, or the environment variables `GIT_AUTHOR_EMAIL` and `GIT_COMMITTER_EMAIL` can change the commit identities. Check those settings and rerun both `git var` commands. For hooks, use `core.hooksPath` as the query key.
+- **Stow reports a conflict on first deploy.** Stow can reuse existing directories. Check the reported path and move any conflicting file or external symlink into a backup. If both packages provide the same path, resolve that overlap first. Return to `~/dotfiles` and resume at the failed deployment step, skipping the backup in step 3.
+- **Broken links remain after removing a tool directory.** A normal `-R` may skip directories that no longer exist in the package. Preview with `cd ~/dotfiles && stow -n -v -R --compat --no-folding -t "$HOME/.config" shared`. The `--compat` scan covers the entire target tree and may remove broken links to other packages too. Review the `UNLINK` and `LINK` entries before rerunning without `-n`. If you removed a tool from `local/` and the package still exists, replace the final `shared` with `local`.
 - **`pre-commit` hook blocks a commit complaining about README sync.** You added or removed a top-level `shared/<tool>/` directory. Update both `README.md` and `README.zh-CN.md`, stage both files, and commit again; pass `--no-verify` only when bypassing intentionally.
 - **`g+s` (or any `g+<letter>`) in yazi shows "No bookmark for: X".** Add `X = "..."` to `local/yazi/local.lua`. All reserved letters in shared keymap dispatch to the bookmark plugin; the actual paths live in `local/`.
