@@ -1,6 +1,10 @@
-export PATH="/opt/homebrew/bin:$PATH"
-export PATH="/opt/homebrew/sbin:$PATH"
-export PATH="$HOME/.local/bin:$PATH"
+typeset -gU path PATH
+path=(
+  "$HOME/.local/bin"
+  /opt/homebrew/sbin
+  /opt/homebrew/bin
+  "${path[@]}"
+)
 export STARSHIP_CONFIG=~/.config/starship/starship.toml
 export EDITOR="nvim"
 
@@ -30,11 +34,16 @@ ZSH_HIGHLIGHTING="/opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlig
 ZSH_AUTOSUGGESTIONS="/opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh"
 
 # Activate shell integrations when their brew packages are installed.
-[ -r "$ZSH_HIGHLIGHTING" ] && source "$ZSH_HIGHLIGHTING"
+ZSH_AUTOSUGGEST_MANUAL_REBIND=1
 [ -r "$ZSH_AUTOSUGGESTIONS" ] && source "$ZSH_AUTOSUGGESTIONS"
 
-command -v starship >/dev/null 2>&1 && eval "$(starship init zsh)"
+if command -v starship >/dev/null 2>&1; then
+  eval "$(starship init zsh)"
+  RPROMPT=''
+fi
 command -v zoxide >/dev/null 2>&1 && eval "$(zoxide init zsh)"
+
+[ -r "$ZSH_HIGHLIGHTING" ] && source "$ZSH_HIGHLIGHTING"
 
 # Load machine-local overrides if present.
 if [[ -f "$HOME/.config/zsh/local.zsh" ]]; then
