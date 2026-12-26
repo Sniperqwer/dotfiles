@@ -1,10 +1,5 @@
 typeset -gU path PATH
-path=(
-  "$HOME/.local/bin"
-  /opt/homebrew/sbin
-  /opt/homebrew/bin
-  "${path[@]}"
-)
+export PATH="$HOME/.local/bin:/opt/homebrew/sbin:/opt/homebrew/bin:$PATH"
 export STARSHIP_CONFIG=~/.config/starship/starship.toml
 export EDITOR="nvim"
 
