@@ -52,7 +52,7 @@ dotfiles/
 ## 新机器快速部署
 
 要求：macOS 和 Homebrew（见 [brew.sh](https://brew.sh)）。`stow` 及其它 CLI 依赖可通过下面第 2 步的 `install.sh` 一并安装。
-请克隆到 `~/dotfiles`，pre-commit 钩子会检查这个路径。已经部署过的机器请直接看[已有克隆的迁移](#已有克隆的迁移)。
+请克隆到 `~/dotfiles`，pre-commit 钩子会检查这个路径。已经部署过的机器请在 **`git pull` 前**完成[已有克隆的迁移](#已有克隆的迁移)。
 
 ```bash
 # 1. Clone
@@ -62,14 +62,36 @@ git clone git@github.com:Sniperqwer/dotfiles.git ~/dotfiles
 #    详见 `bash install.sh -h`。若你自己管理 brew 包，跳过即可。
 cd ~/dotfiles && bash install.sh        # 仅装 CLI
 # bash install.sh --all                  # CLI + cask（Ghostty、WezTerm、Karabiner、Typora、字体）
-
-# 首次部署前检查一次旧的全局 Git 配置
-if [[ -e "$HOME/.gitconfig" || -L "$HOME/.gitconfig" ]]; then
-  ls -ld "$HOME/.gitconfig"
-fi
 ```
 
-如果上面列出了 `~/.gitconfig`，先检查内容和链接指向。将可公开的通用设置合并到 `shared/git/config`，把本机身份和私有设置放到 `local/git/config.local`。确认迁移完整后，用 `mv` 将旧文件移到备份位置。检查命令只列出文件，不会改动它。保留该文件时，其中的同名设置会覆盖其他全局默认值。
+### 首次部署前检查 Git 配置
+
+第 3 步会移走整个 `~/.config/git/`。先检查这两个文件、链接指向和 Git 实际读取的配置来源。下面的命令只列出文件、配置键和来源，不修改配置。
+
+```bash
+for file in "$HOME/.gitconfig" "$HOME/.config/git/config"; do
+  if [[ -e "$file" || -L "$file" ]]; then
+    ls -ld "$file"
+  fi
+done
+printf 'XDG_CONFIG_HOME=%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}"
+printf 'GIT_CONFIG_GLOBAL=%s\n' "${GIT_CONFIG_GLOBAL-unset}"
+git -C "$HOME" config --includes --list --show-scope --show-origin --name-only
+```
+
+**确认配置路径。** Stow 固定部署到 `~/.config`。如果 `XDG_CONFIG_HOME` 指向其他目录，或设置了 `GIT_CONFIG_GLOBAL`，Git 可能跳过 `~/.config/git/config`。遇到这种情况，先保留原有全局配置，确认其他仓库从哪里加载迁移后的设置，再执行第 3 步。
+
+**记录普通仓库的身份。** 如果已有其他仓库，在改动任何文件前，进入一个没有单独设置身份的仓库执行下面的命令。条件 include 可能只在该仓库生效。部署后在同一个仓库复查。
+
+```bash
+git config --show-scope --show-origin --get user.email
+git var GIT_AUTHOR_IDENT
+git var GIT_COMMITTER_IDENT
+```
+
+检查上面列出的 `global` 来源及其引用的文件。将可公开的通用设置合并到 `~/dotfiles/shared/git/config`，本机身份和私有设置放到 `~/dotfiles/local/git/config.local`。如果要停用 `~/.gitconfig`，核对迁移内容后单独用 `mv` 备份它，记下位置。保留它时，同名设置可能覆盖 `~/.config/git/config` 中的值。
+
+### 备份和部署
 
 **仅首次部署运行下面这段命令。** 先退出可能写入配置的应用。第 3 步会移走下列工具已有的整个配置目录，包括旧插件和单机配置。如果目录是符号链接，只移动链接本身。记下打印的备份路径。日常更新请直接使用下文的重新部署命令。
 
@@ -105,18 +127,24 @@ fi
 )
 ```
 
-第 6 步可以单独重复执行。第二个路径用于精确匹配，Git 只合并完全相同的条目，保留其他 `include.path`。部署后检查邮箱和钩子路径，两项的作用域都应为 `local`。
+第 6 步可以单独重复执行。第二个路径用于精确匹配，Git 只合并完全相同的条目，保留其他 `include.path`。
 
 ```bash
 # 7. 验证 GitHub noreply 邮箱和 ~/.config/git/hooks
 git -C ~/dotfiles config --show-scope --show-origin --get user.email
 git -C ~/dotfiles config --show-scope --show-origin --get core.hooksPath
+git -C ~/dotfiles var GIT_AUTHOR_IDENT
+git -C ~/dotfiles var GIT_COMMITTER_IDENT
 ls -l ~/.config/git/hooks/pre-commit             # → 指向 shared/git/hooks/ 的符号链接
 [ -x ~/.config/git/hooks/pre-commit ] && echo "hook executable: yes"
 
 #    如果钩子存在但缺少执行权限，手动补回执行位
 #    chmod +x ~/dotfiles/shared/git/hooks/pre-commit
+```
 
+邮箱和钩子路径都应显示 `local`。作者和提交者都应为 `Sniper <169253722+Sniperqwer@users.noreply.github.com>`。如有偏差，先[排查身份覆盖](#排错)再提交。回到[部署前检查过的普通仓库](#首次部署前检查-git-配置)复查身份，dotfiles 的仓库级设置可能掩盖全局配置缺失。
+
+```bash
 # 8. 确认 ~/.zshrc 加载了 main.zsh，若没有就加上下面这行
 #    source "$HOME/.config/zsh/main.zsh"
 
@@ -128,7 +156,7 @@ cd ~/.config/yazi && ya pkg install
 
 ## 已有克隆的迁移
 
-在每台已经部署过的机器上，更新仓库后、下次提交前执行一次。Git 不会通过 `pull` 更新本机的 `.git/config`。已有 Stow 链接有效时，无需重新克隆或重新部署。跳过首次部署的备份步骤。
+**每台机器在首次拉取这次变更前，先设置并验证仓库级 include。** 旧版已部署所需文件。这次更新会移除全局 `includeIf`，而 `git pull` 本身就可能通过合并或变基创建提交。跳过首次部署的目录备份。
 
 ```bash
 git -C ~/dotfiles config --local --fixed-value --replace-all \
@@ -136,9 +164,15 @@ git -C ~/dotfiles config --local --fixed-value --replace-all \
 
 git -C ~/dotfiles config --show-scope --show-origin --get user.email
 git -C ~/dotfiles config --show-scope --show-origin --get core.hooksPath
+git -C ~/dotfiles var GIT_AUTHOR_IDENT
+git -C ~/dotfiles var GIT_COMMITTER_IDENT
 ```
 
-确认两项都显示 `local`，邮箱来自 `~/.config/git/identity-personal`，钩子路径来自 `~/.config/git/dotfiles`。如果缺少这些链接，按下文的重新部署步骤恢复后再检查。
+1. 确认前两项都显示 `local`，邮箱来自 `~/.config/git/identity-personal`，钩子路径为 `~/.config/git/hooks`。两条 `git var` 都应显示 `Sniper <169253722+Sniperqwer@users.noreply.github.com>`。如果链接缺失，先重新部署 shared。如果身份不符，先[排错](#排错)。
+2. 如果曾自定义 `XDG_CONFIG_HOME`，检查原来的 `$XDG_CONFIG_HOME/zsh/local.zsh`。若它与 `~/dotfiles/local/zsh/local.zsh` 是不同文件，按需手动合并到后者，重新部署 local。新版 Zsh 只加载 `~/.config/zsh/local.zsh`。
+3. 核对通过后再运行 `git -C ~/dotfiles pull`。更新后重复上面四条验证命令。如果合并或变基中断，在继续前再次核对身份。
+
+**已经拉取过这次变更？** 立即补做上面的设置和验证，再提交或继续合并、变基。修正配置不会改变已有提交，变基通常也会保留原作者。推送前可用 `git -C ~/dotfiles log -5 --format='%h %ae %ce'` 核对最近提交的作者和提交者邮箱。
 
 ## 跟踪文件与加载机制
 
@@ -227,7 +261,11 @@ cd ~/dotfiles && stow -v --restow --target="$HOME/.config" --no-folding local
 )
 ```
 
-卸载会移除 Stow 管理的链接和本仓库的 `~/.config/git/dotfiles` 引用，保留其他 Git include。要恢复旧配置，从首次部署时记录的 `~/.config.bak.*` 目录中逐个移回工具目录。若目标位置仍有同名目录，先检查并移走或合并其中的文件，避免把备份嵌套到同名目录里。
+卸载会移除 Stow 管理的链接和本仓库的 `~/.config/git/dotfiles` 引用，保留其他 Git include。
+
+- 如果曾从包中删除整个工具目录，普通 `-D` 可能留下失效链接。仅在有残留时，用 `cd ~/dotfiles && stow -n -v -D --compat --no-folding -t "$HOME/.config" shared` 预览。它会扫描整个目标目录，可能列出指向其他包的失效链接。逐条核对 `UNLINK`，确认后去掉 `-n` 再执行。处理 local 时，仅在 `local/` 仍存在的情况下将末尾的 `shared` 换成 `local`。
+- 如果第 8 步在 `~/.zshrc` 中添加了 `source "$HOME/.config/zsh/main.zsh"`，在打开新终端前移除该行。
+- 从记录的 `~/.config.bak.*` 中逐个移回工具目录，按需恢复单独备份的 `~/.gitconfig`。遇到同名文件、目录或符号链接，先比较并合并或移走现有内容，避免覆盖或嵌套。最后在普通仓库复查 Git 身份。
 
 ## 约定
 
@@ -296,7 +334,7 @@ readlink ~/.config/<tool>/<file>        # 确认符号链接指向
   )
   ```
 
-- **dotfiles 的邮箱或钩子路径不对**。先按[已有克隆的迁移](#已有克隆的迁移)检查仓库级 include 和链接。如果仍未生效，运行 `git -C ~/dotfiles config --show-scope --show-origin --get-all user.email` 查看加载顺序，检查后面的设置是否覆盖了公开身份。排查钩子时把键名换成 `core.hooksPath`。
+- **dotfiles 的邮箱或钩子路径不对**。检查[仓库级 include](#已有克隆的迁移) 和链接。用 `git -C ~/dotfiles config --show-scope --show-origin --get-all user.email` 查看加载顺序。即使 `user.email` 正确，`author.email`、`committer.email` 或环境变量 `GIT_AUTHOR_EMAIL`、`GIT_COMMITTER_EMAIL` 仍可能改变提交身份。核对这些设置，重新运行两条 `git var`。排查钩子时把查询键名换成 `core.hooksPath`。
 - **首次部署时 Stow 报冲突**。Stow 可以复用已有的实体目录。检查报错指出的路径，将冲突文件或外部链接移到备份中。如果两个包提供了同一路径，先解决重名。回到 `~/dotfiles`，从失败的部署步骤继续，跳过第 3 步的备份。
 - **删除整个工具目录后仍有失效链接**。普通 `-R` 可能跳过包中已不存在的目录。运行 `cd ~/dotfiles && stow -v -R --compat --target="$HOME/.config" --no-folding shared`，让 Stow 在卸载阶段扫描整个目标目录。如果删的是 `local/` 下的工具目录，且 `local/` 仍在，将命令末尾的 `shared` 换成 `local`。
 - **pre-commit hook 拦下了 commit，提示 README 未同步**：你新增或删除了 `shared/<tool>/` 顶层目录。更新 `README.md` 和 `README.zh-CN.md`，把两份都 stage 后再提交；只有明确要绕过时才用 `--no-verify`。

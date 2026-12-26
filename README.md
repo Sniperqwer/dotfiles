@@ -52,7 +52,7 @@ Both `shared/` and `local/` are independent stow packages. After stow, `~/.confi
 ## Quick start (new machine)
 
 Requires macOS and Homebrew (see [brew.sh](https://brew.sh)). `stow` and other CLI deps can be installed via `install.sh` in step 2.
-Clone into `~/dotfiles` so the pre-commit hook recognizes the repository. If you've already deployed these dotfiles, skip to [Migrate an existing clone](#migrate-an-existing-clone).
+Clone into `~/dotfiles` so the pre-commit hook recognizes the repository. If you've already deployed these dotfiles, [migrate the existing clone](#migrate-an-existing-clone) **before running `git pull`**.
 
 ```bash
 # 1. Clone
@@ -62,14 +62,36 @@ git clone git@github.com:Sniperqwer/dotfiles.git ~/dotfiles
 #    See `bash install.sh -h` for flags. Skip if you manage brew packages yourself.
 cd ~/dotfiles && bash install.sh        # CLI only
 # bash install.sh --all                  # CLI + casks (Ghostty, WezTerm, Karabiner, Typora, font)
-
-# Check once for an existing global Git config before deployment
-if [[ -e "$HOME/.gitconfig" || -L "$HOME/.gitconfig" ]]; then
-  ls -ld "$HOME/.gitconfig"
-fi
 ```
 
-If the check lists `~/.gitconfig`, review its contents and any symlink target. Merge shareable settings into `shared/git/config` and put your machine's identity and private settings in `local/git/config.local`. Once you've verified the migration, use `mv` to move the old file to a backup location. The check only lists the file. If you keep it, its settings override matching global defaults.
+### Check Git before first deployment
+
+Step 3 moves the entire `~/.config/git/` directory. Check both files, any symlink targets, and the sources Git actually reads. These commands list configuration keys and origins without changing anything.
+
+```bash
+for file in "$HOME/.gitconfig" "$HOME/.config/git/config"; do
+  if [[ -e "$file" || -L "$file" ]]; then
+    ls -ld "$file"
+  fi
+done
+printf 'XDG_CONFIG_HOME=%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}"
+printf 'GIT_CONFIG_GLOBAL=%s\n' "${GIT_CONFIG_GLOBAL-unset}"
+git -C "$HOME" config --includes --list --show-scope --show-origin --name-only
+```
+
+**Check paths.** Stow targets `~/.config`. If `XDG_CONFIG_HOME` points elsewhere or `GIT_CONFIG_GLOBAL` is set, Git may skip `~/.config/git/config`. In that case, keep the existing global settings in place and pause before step 3 until you know how other repositories will load the migrated settings.
+
+**Record your usual identity.** Before changing any files, run the commands below in an unrelated repository without its own identity, if you have one. Conditional includes may apply only in that repository. Repeat the checks there after deployment.
+
+```bash
+git config --show-scope --show-origin --get user.email
+git var GIT_AUTHOR_IDENT
+git var GIT_COMMITTER_IDENT
+```
+
+Review the `global` sources above and the files they include. Merge shareable settings into `~/dotfiles/shared/git/config` and put your machine's identity and private settings in `~/dotfiles/local/git/config.local`. If retiring `~/.gitconfig`, verify the migrated settings, back it up separately with `mv`, and record its location. Keeping it may override matching settings in `~/.config/git/config`.
+
+### Back up and deploy
 
 **Run this block only on the first deployment.** Quit any apps that may write to their configs. Step 3 moves each listed tool's entire existing config directory, including old plugins and local overrides. If the directory is a symlink, it moves only the link. Save the backup path it prints. For routine updates, use the restow instructions below.
 
@@ -105,18 +127,24 @@ If the check lists `~/.gitconfig`, review its contents and any symlink target. M
 )
 ```
 
-You can repeat step 6 on its own. The second path is an exact match filter, so Git consolidates identical entries and preserves other `include.path` values. After deployment, verify that the email and hooks path both have `local` scope.
+You can repeat step 6 on its own. The second path is an exact match filter, so Git consolidates identical entries and preserves other `include.path` values.
 
 ```bash
 # 7. Verify the GitHub noreply email and ~/.config/git/hooks
 git -C ~/dotfiles config --show-scope --show-origin --get user.email
 git -C ~/dotfiles config --show-scope --show-origin --get core.hooksPath
+git -C ~/dotfiles var GIT_AUTHOR_IDENT
+git -C ~/dotfiles var GIT_COMMITTER_IDENT
 ls -l ~/.config/git/hooks/pre-commit             # → symlink into shared/git/hooks/
 [ -x ~/.config/git/hooks/pre-commit ] && echo "hook executable: yes"
 
 #    If the hook exists but lacks execute permission, restore it
 #    chmod +x ~/dotfiles/shared/git/hooks/pre-commit
+```
 
+The email and hooks path should both have `local` scope. The author and committer should both be `Sniper <169253722+Sniperqwer@users.noreply.github.com>`. [Resolve any mismatch](#troubleshooting) before committing. Repeat the [identity checks in the other repository](#check-git-before-first-deployment) because dotfiles' local settings can mask missing global defaults.
+
+```bash
 # 8. Make sure ~/.zshrc sources main.zsh. Add this line if missing
 #    source "$HOME/.config/zsh/main.zsh"
 
@@ -128,7 +156,7 @@ Keep `--no-folding` so `~/.config/<tool>/` stays a real directory. New files cre
 
 ## Migrate an existing clone
 
-Run this once on each machine where you've already deployed the dotfiles, after updating the repo and before your next commit. Git leaves the local `.git/config` untouched during `pull`. If your Stow links are intact, you can keep the current clone and deployment. Skip the first-time backup step.
+**Set up and verify the repository include on each machine before pulling this change.** The previous deployment already provides the files. This update removes the global `includeIf`, and `git pull` itself can create commits during a merge or rebase. Skip the first-time directory backup.
 
 ```bash
 git -C ~/dotfiles config --local --fixed-value --replace-all \
@@ -136,9 +164,15 @@ git -C ~/dotfiles config --local --fixed-value --replace-all \
 
 git -C ~/dotfiles config --show-scope --show-origin --get user.email
 git -C ~/dotfiles config --show-scope --show-origin --get core.hooksPath
+git -C ~/dotfiles var GIT_AUTHOR_IDENT
+git -C ~/dotfiles var GIT_COMMITTER_IDENT
 ```
 
-Both results should show `local` scope, with the email from `~/.config/git/identity-personal` and the hooks path from `~/.config/git/dotfiles`. If those links are missing, follow the restow instructions below and check again.
+1. Check that the first two results show `local` scope, with the email from `~/.config/git/identity-personal` and the hooks path set to `~/.config/git/hooks`. Both `git var` commands should show `Sniper <169253722+Sniperqwer@users.noreply.github.com>`. Restow shared if links are missing and [resolve any identity mismatch](#troubleshooting) before proceeding.
+2. If you used a custom `XDG_CONFIG_HOME`, check the old `$XDG_CONFIG_HOME/zsh/local.zsh`. If it differs from `~/dotfiles/local/zsh/local.zsh`, manually merge the settings you need into the latter and restow local. The updated Zsh config only loads `~/.config/zsh/local.zsh`.
+3. Once the checks pass, run `git -C ~/dotfiles pull`. Repeat the four verification commands after updating. If a merge or rebase stops, recheck the identities before continuing.
+
+**Already pulled this change?** Run the setup and checks above before committing or continuing a merge or rebase. Updating the config leaves existing commits unchanged, and a rebase normally preserves the original author. Before pushing, inspect recent author and committer emails with `git -C ~/dotfiles log -5 --format='%h %ae %ce'`.
 
 ## What's tracked + load mechanism
 
@@ -227,7 +261,11 @@ In yazi, press `Ctrl+V` in the target directory to save the macOS clipboard imag
 )
 ```
 
-Uninstalling removes the Stow links and this clone's `~/.config/git/dotfiles` include, leaving other Git includes intact. To restore old configs, move each tool directory back from the `~/.config.bak.*` backup you recorded during setup. If a directory with the same name remains, inspect it and move it aside or merge the files to avoid nesting the backup inside it.
+Uninstalling removes the Stow links and this clone's `~/.config/git/dotfiles` include, leaving other Git includes intact.
+
+- If a tool directory was removed from a package, a normal `-D` can leave broken links. Only if links remain, preview cleanup with `cd ~/dotfiles && stow -n -v -D --compat --no-folding -t "$HOME/.config" shared`. This scans the entire target tree and can list broken links into other packages. Review every `UNLINK` before rerunning without `-n`. For local, substitute `local` for the final `shared` only if `local/` still exists.
+- If you added `source "$HOME/.config/zsh/main.zsh"` to `~/.zshrc` in step 8, remove that line before opening a new terminal.
+- Move the tool directories back individually from the recorded `~/.config.bak.*` backup. Restore the separate `~/.gitconfig` backup if needed. Check any existing files, directories or symlinks first and merge or move them aside to avoid overwriting or nesting. Recheck your Git identity in an unrelated repository.
 
 ## Conventions
 
@@ -296,7 +334,7 @@ readlink ~/.config/<tool>/<file>        # confirm the symlink target
   )
   ```
 
-- **Wrong email or hooks path in dotfiles.** Follow [Migrate an existing clone](#migrate-an-existing-clone) to check the repository include and symlinks. If the problem persists, run `git -C ~/dotfiles config --show-scope --show-origin --get-all user.email` to see whether a later setting overrides the public identity. For hooks, use `core.hooksPath` as the key.
+- **Wrong email or hooks path in dotfiles.** Check the [repository include](#migrate-an-existing-clone) and symlinks. Run `git -C ~/dotfiles config --show-scope --show-origin --get-all user.email` to see the load order. Even if `user.email` is correct, `author.email`, `committer.email`, or the environment variables `GIT_AUTHOR_EMAIL` and `GIT_COMMITTER_EMAIL` can change the commit identities. Check those settings and rerun both `git var` commands. For hooks, use `core.hooksPath` as the query key.
 - **Stow reports a conflict on first deploy.** Stow can reuse existing directories. Check the reported path and move any conflicting file or external symlink into a backup. If both packages provide the same path, resolve that overlap first. Return to `~/dotfiles` and resume at the failed deployment step, skipping the backup in step 3.
 - **Broken links remain after removing a tool directory.** A normal `-R` may skip directories that no longer exist in the package. Run `cd ~/dotfiles && stow -v -R --compat --target="$HOME/.config" --no-folding shared` to scan the entire target tree during unstow. If you removed a tool from `local/` and the package still exists, replace the final `shared` with `local`.
 - **`pre-commit` hook blocks a commit complaining about README sync.** You added or removed a top-level `shared/<tool>/` directory. Update both `README.md` and `README.zh-CN.md`, stage both files, and commit again; pass `--no-verify` only when bypassing intentionally.
