@@ -29,4 +29,4 @@ run = "rich-preview"
 
 [[plugin.prepend_previewers]]
 url = "*.json"
-run = "rich-preview"
+run = "json"
