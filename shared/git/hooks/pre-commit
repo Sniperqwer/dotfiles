@@ -4,6 +4,7 @@ set -e
 
 # Git runs at the worktree root. Match the same directory even via a symlink.
 [[ . -ef "$HOME/dotfiles" ]] || exit 0
+unset GIT_GLOB_PATHSPECS GIT_ICASE_PATHSPECS
 
 # Compare only immediate tool directories. The first commit has no HEAD.
 before=""
