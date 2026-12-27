@@ -273,9 +273,8 @@ cd ~/dotfiles && stow -v --restow --target="$HOME/.config" --no-folding local
 - **yazi 插件**。`shared/yazi/plugins/` 下只跟踪 4 个自写插件。`ya pkg install` 装的上游（piper、rich-preview、toggle-pane 等）被 `shared/yazi/plugins/*.yazi/` + `!`-放行 4 个自写的规则挡住。
 - **Git 身份**。`~/dotfiles/.git/config` 加载的公开身份（`Sniper <169253722+Sniperqwer@users.noreply.github.com>`）和钩子路径优先于全局默认值。其他仓库各自沿用原有配置。
 - **Git 全局写入**。没有 `~/.gitconfig` 时，`git config --global` 可能通过符号链接修改 `shared/git/config`。只用它写入可公开的通用设置。本机身份和私有设置放在 `local/git/config.local`，提交前检查 `git diff --cached`。
-- **`CLAUDE.md` 全局 gitignored**。如果要写仓库级 Claude Code 指引，就直接加在本 README 里。
 - **yazi bookmark 槽位**。`shared/yazi/keymap.toml` 预注册了一批 `g+<letter>`：`s w p r i j m n b k t u v x y z q`，全部派发到 `goto-bookmark` 插件。要在某台机器新增跳转，只改 `local/yazi/local.lua`（shared 不动）。未配置的字母会弹通知，不会报错。yazi 内置的 g 导航保留不动：`g+g`、`g+h`、`g+c`、`g+d`、`g+f`、`g+<Space>`。
-- **README 必须与 `shared/` 结构同步**。`shared/git/hooks/pre-commit` 只在 `~/dotfiles` 中通过 `shared/git/dotfiles` 接入，新增或删除 `shared/<tool>/` 顶层目录时，如果没有同时 stage `README.md` 和 `README.zh-CN.md`，commit 会被拦下。有意绕过用 `git commit --no-verify`。
+- **两份 README 必须与 `shared/` 结构同步**。`shared/git/dotfiles` 只为 `~/dotfiles` 启用 `shared/git/hooks/pre-commit`。新增、删除或重命名 `shared/<tool>/` 顶层目录时，钩子要求 `README.md` 和 `README.zh-CN.md` 在暂存区中都处于新增或修改状态。删除 README 不算更新。有意绕过用 `git commit --no-verify`。
 - **README lint 是仓库局部配置**。`.markdownlint-cli2.yaml` 只配置本仓库 README 的 `markdownlint-cli2` 规则，不是全机器 Markdown 策略。
 - **Typora 依赖**。zsh 的 `md` alias 和 yazi 的 `open-typora` 插件都依赖 Typora。`bash install.sh --cask` 或 `bash install.sh --all` 会安装它。
 - **yazi 图片粘贴依赖**。yazi 的 `paste-image` 插件（文件管理器中的 `Ctrl+V`）通过 `pngpaste` 保存 macOS 剪贴板图片。`bash install.sh`（CLI）会安装它，也可单独执行 `brew install pngpaste`。
@@ -295,7 +294,7 @@ cd ~/dotfiles && stow -v --restow --target="$HOME/.config" --no-folding local
 3. **不要**往 `shared/git/config` 加 `user.name` / `user.email`。本机默认身份属于 `local/git/config.local`，或按仓库放到目标仓库自己的 `.git/config`。
 4. **不要**在跑 stow 时省掉 `--no-folding`。karabiner-elements 和 `ya pkg` 依赖 `~/.config/<tool>/` 是实体目录。
 5. **不要**往 `shared/yazi/plugins/<upstream>.yazi/` 里放文件。那些归 `ya pkg` 管，`.gitignore` 也会拦住。
-6. **新增或删除 `shared/<tool>/` 顶层目录时，必须在同一个 commit 里同步更新 `README.md` 和 `README.zh-CN.md`**：包括 "目录结构" 树、"跟踪文件与加载机制" 表，以及该工具特有的红线。pre-commit hook 要求两份 README 都被 stage。
+6. **新增、删除或重命名 `shared/<tool>/` 顶层目录时，必须在同一次提交中同步更新 `README.md` 和 `README.zh-CN.md`**。更新「目录结构」树、「跟踪文件与加载机制」表和该工具特有的红线，并暂存两份 README 的新增或修改。
 7. **新增的"红线"（hard rule）也要同步到两份 README**。两份 README 的红线列表是人和 agent 共同遵循的唯一来源。
 
 **侦查上下文的常用命令**：
@@ -337,5 +336,5 @@ readlink ~/.config/<tool>/<file>        # 确认符号链接指向
 - **dotfiles 的邮箱或钩子路径不对**。检查[仓库级 include](#已有克隆的迁移) 和链接。用 `git -C ~/dotfiles config --show-scope --show-origin --get-all user.email` 查看加载顺序。即使 `user.email` 正确，`author.email`、`committer.email` 或环境变量 `GIT_AUTHOR_EMAIL`、`GIT_COMMITTER_EMAIL` 仍可能改变提交身份。核对这些设置，重新运行两条 `git var`。排查钩子时把查询键名换成 `core.hooksPath`。
 - **首次部署时 Stow 报冲突**。Stow 可以复用已有的实体目录。检查报错指出的路径，将冲突文件或外部链接移到备份中。如果两个包提供了同一路径，先解决重名。回到 `~/dotfiles`，从失败的部署步骤继续，跳过第 3 步的备份。
 - **删除整个工具目录后仍有失效链接**。普通 `-R` 可能跳过包中已不存在的目录。先用 `cd ~/dotfiles && stow -n -v -R --compat --no-folding -t "$HOME/.config" shared` 预览。`--compat` 会扫描整个目标目录，可能连其他包的失效链接也一起清理。核对 `UNLINK` 和 `LINK`，确认后去掉 `-n` 再执行。如果删的是 `local/` 下的工具目录，且 `local/` 仍在，将命令末尾的 `shared` 换成 `local`。
-- **pre-commit hook 拦下了 commit，提示 README 未同步**：你新增或删除了 `shared/<tool>/` 顶层目录。更新 `README.md` 和 `README.zh-CN.md`，把两份都 stage 后再提交；只有明确要绕过时才用 `--no-verify`。
+- **pre-commit 钩子提示 README 未同步**。你新增、删除或重命名了 `shared/<tool>/` 顶层目录。运行 `git diff --cached --name-status -- README.md README.zh-CN.md`，检查两份文件是否都显示 `A`（新增）或 `M`（修改）。补齐并暂存缺少的更新，再重新提交。只有明确要绕过时才用 `--no-verify`。
 - **yazi 里按 `g+s`（或任意 `g+<letter>`）提示 "No bookmark for: X"**：在 `local/yazi/local.lua` 里加 `X = "..."`。shared keymap 中所有保留字母都派发到 bookmark 插件，路径由 local 提供。
