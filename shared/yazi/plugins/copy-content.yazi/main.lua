@@ -1,5 +1,4 @@
 --- @since 26.1.22
---- @sync entry
 
 local function notify(content, level)
 	ya.notify {
@@ -22,6 +21,7 @@ local TEXT_EXT = {
 
 local TEXT_BASENAME = {
 	gitignore=1, gitconfig=1, gitattributes=1,
+	[".gitignore"]=1, [".gitconfig"]=1, [".gitattributes"]=1,
 	dockerfile=1, makefile=1, rakefile=1, gemfile=1,
 	[".env"]=1, [".bashrc"]=1, [".zshrc"]=1, [".profile"]=1,
 }
@@ -46,41 +46,44 @@ local function as_str(s)
 	return '"' .. s:gsub("\\", "\\\\"):gsub('"', '\\"') .. '"'
 end
 
-local function entry()
+local hovered_path = ya.sync(function()
 	local h = cx.active.current.hovered
 	if not h then
 		notify("No file hovered")
+	elseif h.url.scheme.is_virtual then
+		notify("Only local files are supported")
+	else
+		return tostring(h.path)
+	end
+end)
+
+local function entry()
+	local path = hovered_path()
+	if not path then
 		return
 	end
 
-	local path = tostring(h.url)
 	local base, ext = basename_and_ext(path)
-
+	local cmd
 	if (ext and TEXT_EXT[ext]) or TEXT_BASENAME[base] then
-		local child = Command("sh"):arg({ "-c", 'pbcopy < "$1"', "sh", path }):spawn()
-		if not child then
-			notify("Failed to spawn pbcopy", "error")
-		else
-			notify("Copied text: " .. base, "info")
-		end
-		return
-	end
-
-	if ext and IMG_CLASS[ext] then
+		cmd = Command("sh"):arg({ "-c", 'pbcopy < "$1"', "sh", path })
+	elseif ext and IMG_CLASS[ext] then
 		local script = string.format(
 			'set the clipboard to (read (POSIX file %s) as %s)',
 			as_str(path), IMG_CLASS[ext]
 		)
-		local child = Command("osascript"):arg({ "-e", script }):spawn()
-		if not child then
-			notify("Failed to spawn osascript", "error")
-		else
-			notify("Copied image: " .. base, "info")
-		end
+		cmd = Command("osascript"):arg({ "-e", script })
+	else
+		notify("Unsupported extension: " .. (ext or "(none)"))
 		return
 	end
 
-	notify("Unsupported extension: " .. (ext or "(none)"))
+	local status, err = cmd:status()
+	if not status then
+		notify("Failed to copy: " .. tostring(err), "error")
+	elseif not status.success then
+		notify("Failed to copy " .. base, "error")
+	end
 end
 
 return { entry = entry }

@@ -26,7 +26,3 @@ run = "rich-preview"
 [[plugin.prepend_previewers]]
 url = "*.ipynb"
 run = "rich-preview"
-
-[[plugin.prepend_previewers]]
-url = "*.json"
-run = "rich-preview"
