@@ -1,4 +1,5 @@
 --- @since 26.1.22
+--- @sync entry
 
 local function notify(content, level)
 	ya.notify {
@@ -46,23 +47,7 @@ local function as_str(s)
 	return '"' .. s:gsub("\\", "\\\\"):gsub('"', '\\"') .. '"'
 end
 
-local hovered_path = ya.sync(function()
-	local h = cx.active.current.hovered
-	if not h then
-		notify("No file hovered")
-	elseif h.url.scheme.is_virtual then
-		notify("Only local files are supported")
-	else
-		return tostring(h.path)
-	end
-end)
-
-local function entry()
-	local path = hovered_path()
-	if not path then
-		return
-	end
-
+local function copy(path)
 	local base, ext = basename_and_ext(path)
 	local cmd
 	if (ext and TEXT_EXT[ext]) or TEXT_BASENAME[base] then
@@ -83,6 +68,17 @@ local function entry()
 		notify("Failed to copy: " .. tostring(err), "error")
 	elseif not status.success then
 		notify("Failed to copy " .. base, "error")
+	end
+end
+
+local function entry()
+	local h = cx.active.current.hovered
+	if not h then
+		notify("No file hovered")
+	elseif (h.url.spec or h.url.scheme).is_virtual then
+		notify("Only local files are supported")
+	else
+		ya.async(copy, tostring(h.path))
 	end
 end
 
