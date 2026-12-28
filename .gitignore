@@ -1,9 +1,13 @@
-# Default-deny at repo root: only shared/ enters git.
+# Keep machine-local files out of Git. Allow only the listed root entries.
 /*
 !/.gitignore
+!/AGENTS.md
 !/CLAUDE.md
 !/.markdownlint-cli2.yaml
 !/README*.md
+!/docs/
+/docs/*
+!/docs/*.md
 !/install.sh
 !/shared/
 
