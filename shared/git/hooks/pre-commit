@@ -9,7 +9,7 @@ unset GIT_GLOB_PATHSPECS GIT_ICASE_PATHSPECS
 # Compare only immediate tool directories. The first commit has no HEAD.
 before=""
 if git rev-parse --verify --quiet HEAD >/dev/null; then
-    before=$(git ls-tree -d --name-only HEAD -- shared/)
+  before=$(git ls-tree -d --name-only HEAD -- shared/)
 fi
 tree=$(git write-tree)
 after=$(git ls-tree -d --name-only "$tree" -- shared/)
@@ -17,11 +17,11 @@ after=$(git ls-tree -d --name-only "$tree" -- shared/)
 
 # Return paths in the first list that are absent from the second.
 difference() {
-    local path other=$'\n'"$2"$'\n' result=()
-    while IFS= read -r path; do
-        [[ -z "$path" || "$other" == *$'\n'"$path"$'\n'* ]] || result+=("$path")
-    done <<< "$1"
-    printf '%s' "${result[*]}"
+  local path other=$'\n'"$2"$'\n' result=()
+  while IFS= read -r path; do
+    [[ -z "$path" || "$other" == *$'\n'"$path"$'\n'* ]] || result+=("$path")
+  done <<< "$1"
+  printf '%s' "${result[*]}"
 }
 
 staged=$(git diff --cached --name-only --no-renames --diff-filter=AM -- README.md README.zh-CN.md)
@@ -31,10 +31,10 @@ missing=$(difference $'README.md\nREADME.zh-CN.md' "$staged")
 added=$(difference "$after" "$before")
 removed=$(difference "$before" "$after")
 printf '%s\n' >&2 \
-    "✗ pre-commit: shared/ top-level structure changed but README files are not both staged." \
-    "  Added tool dirs:   ${added:-(none)}" \
-    "  Removed tool dirs: ${removed:-(none)}" \
-    "  Missing staged:    $missing" \
-    "Update the layout, tracked tools and hard rules in both READMEs, then stage them and retry." \
-    "Escape hatch (use intentionally): git commit --no-verify"
+  "✗ pre-commit: shared/ top-level structure changed but README files are not both staged." \
+  "  Added tool dirs:   ${added:-(none)}" \
+  "  Removed tool dirs: ${removed:-(none)}" \
+  "  Missing staged:    $missing" \
+  "Update the layout, tracked tools and hard rules in both READMEs, then stage them and retry." \
+  "Escape hatch (use intentionally): git commit --no-verify"
 exit 1

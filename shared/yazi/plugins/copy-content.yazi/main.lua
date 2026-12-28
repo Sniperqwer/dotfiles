@@ -11,20 +11,20 @@ local function notify(content, level)
 end
 
 local TEXT_EXT = {
-	md=1, markdown=1, txt=1, log=1, conf=1, cfg=1, ini=1, env=1,
-	toml=1, yaml=1, yml=1, json=1, jsonl=1, ndjson=1, xml=1, csv=1, tsv=1,
-	lua=1, py=1, ipynb=1, js=1, mjs=1, cjs=1, ts=1, tsx=1, jsx=1,
-	sh=1, zsh=1, bash=1, fish=1, ps1=1,
-	go=1, rs=1, c=1, h=1, cpp=1, hpp=1, cc=1, hh=1,
-	java=1, kt=1, swift=1, rb=1, php=1, sql=1,
-	html=1, htm=1, css=1, scss=1, sass=1, vim=1, el=1, rst=1, tex=1, bib=1,
+	md = 1, markdown = 1, txt = 1, log = 1, conf = 1, cfg = 1, ini = 1, env = 1,
+	toml = 1, yaml = 1, yml = 1, json = 1, jsonl = 1, ndjson = 1, xml = 1, csv = 1, tsv = 1,
+	lua = 1, py = 1, ipynb = 1, js = 1, mjs = 1, cjs = 1, ts = 1, tsx = 1, jsx = 1,
+	sh = 1, zsh = 1, bash = 1, fish = 1, ps1 = 1,
+	go = 1, rs = 1, c = 1, h = 1, cpp = 1, hpp = 1, cc = 1, hh = 1,
+	java = 1, kt = 1, swift = 1, rb = 1, php = 1, sql = 1,
+	html = 1, htm = 1, css = 1, scss = 1, sass = 1, vim = 1, el = 1, rst = 1, tex = 1, bib = 1,
 }
 
 local TEXT_BASENAME = {
-	gitignore=1, gitconfig=1, gitattributes=1,
-	[".gitignore"]=1, [".gitconfig"]=1, [".gitattributes"]=1,
-	dockerfile=1, makefile=1, rakefile=1, gemfile=1,
-	[".env"]=1, [".bashrc"]=1, [".zshrc"]=1, [".profile"]=1,
+	gitignore = 1, gitconfig = 1, gitattributes = 1,
+	[".gitignore"] = 1, [".gitconfig"] = 1, [".gitattributes"] = 1,
+	dockerfile = 1, makefile = 1, rakefile = 1, gemfile = 1,
+	[".env"] = 1, [".bashrc"] = 1, [".zshrc"] = 1, [".profile"] = 1,
 }
 
 local IMG_CLASS = {
