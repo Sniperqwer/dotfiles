@@ -1,6 +1,7 @@
-# dotfiles
+[![en](https://img.shields.io/badge/lang-English-blue.svg)](README.md)
+[![zh-CN](https://img.shields.io/badge/lang-中文-red.svg)](README.zh-CN.md)
 
-English · [简体中文](README.zh-CN.md)
+# dotfiles
 
 My macOS dotfiles, managed with [GNU Stow](https://www.gnu.org/software/stow/).
 
