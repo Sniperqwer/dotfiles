@@ -25,11 +25,21 @@ local function open_typora(path)
 	end
 end
 
+local function is_local(url)
+	local spec = url.spec or url.scheme
+	-- Older Yazi builds may return nil or raise on unknown fields.
+	local ok, value = pcall(function() return spec.is_local end)
+	if ok and value ~= nil then
+		return value
+	end
+	return spec.is_virtual == false
+end
+
 local function entry()
 	local h = cx.active.current.hovered
 	if not h then
 		notify("No file hovered")
-	elseif (h.url.spec or h.url.scheme).is_virtual then
+	elseif not is_local(h.url) then
 		notify("Only local files are supported")
 	else
 		ya.async(open_typora, tostring(h.path))
