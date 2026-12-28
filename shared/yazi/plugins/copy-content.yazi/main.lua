@@ -47,10 +47,25 @@ local function as_str(s)
 	return '"' .. s:gsub("\\", "\\\\"):gsub('"', '\\"') .. '"'
 end
 
-local function copy(path)
+local function copy(path, mime)
 	local base, ext = basename_and_ext(path)
+	local is_text = (ext and TEXT_EXT[ext]) or TEXT_BASENAME[base]
+
+	-- A leading dot alone (e.g. .editorconfig) doesn't give a file an extension.
+	if not is_text and not IMG_CLASS[ext] and (not ext or base == "." .. ext) then
+		if mime == "" then
+			notify("File type unavailable, try again shortly")
+			return
+		end
+		is_text = mime:match("^text/") or mime == "application/json" or mime == "application/xml"
+		if not is_text then
+			notify("Unsupported file type: " .. mime)
+			return
+		end
+	end
+
 	local cmd
-	if (ext and TEXT_EXT[ext]) or TEXT_BASENAME[base] then
+	if is_text then
 		cmd = Command("sh"):arg({ "-c", 'pbcopy < "$1"', "sh", path })
 	elseif ext and IMG_CLASS[ext] then
 		local script = string.format(
@@ -77,8 +92,10 @@ local function entry()
 		notify("No file hovered")
 	elseif (h.url.spec or h.url.scheme).is_virtual then
 		notify("Only local files are supported")
+	elseif h.cha.is_dir then
+		notify("Cannot copy a directory")
 	else
-		ya.async(copy, tostring(h.path))
+		ya.async(copy, tostring(h.path), h:mime() or "")
 	end
 end
 
