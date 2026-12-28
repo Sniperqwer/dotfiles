@@ -1,19 +1,8 @@
 #!/usr/bin/env bash
-#
-# install.sh — install brew packages used by this dotfiles repo.
-#
-# Usage:
-#   bash install.sh            install all CLI formulas
-#   bash install.sh --cask     install all casks
-#   bash install.sh --all      install CLI formulas + casks
-#   bash install.sh --dry-run  print what would be installed, do nothing
-#   bash install.sh -h         show this help
-#
-# Requires Homebrew. If brew is not found, prints install instructions and exits.
+# Install Homebrew packages for these dotfiles.
 
 set -euo pipefail
 
-# ---------- colors / log helpers ----------
 if [[ -t 1 ]]; then
   C_RESET=$'\033[0m'; C_DIM=$'\033[2m'; C_RED=$'\033[31m'
   C_GREEN=$'\033[32m'; C_YELLOW=$'\033[33m'; C_BLUE=$'\033[34m'
@@ -27,62 +16,39 @@ skip()  { printf '%s[skip]%s %s\n'  "$C_DIM"    "$C_RESET" "$*"; }
 warn()  { printf '%s[warn]%s %s\n'  "$C_YELLOW" "$C_RESET" "$*" >&2; }
 err()   { printf '%s[fail]%s %s\n'  "$C_RED"    "$C_RESET" "$*" >&2; }
 
-# ---------- usage ----------
 usage() {
   cat <<'EOF'
-Usage: bash install.sh [FLAG]
+Usage: bash install.sh [--cask | --all] [--dry-run]
 
-Flags:
-  (none)        Install all CLI formulas
-  --cask        Install all casks
-  --all         Install CLI formulas + casks
-  --dry-run     Print what would be installed; do nothing (combine with others)
+  (default)     Install CLI formulas only
+  --cask        Install casks only
+  --all         Install CLI formulas and casks
+  --dry-run     Preview without installing anything
   -h, --help    Show this help
-
-Examples:
-  bash install.sh                 # CLI only
-  bash install.sh --cask          # casks only
-  bash install.sh --all           # everything
-  bash install.sh --all --dry-run # preview everything
 EOF
 }
 
-# ---------- flag parsing ----------
-DO_CLI=0
-DO_CASK=0
+MODE=cli
 DRY_RUN=0
-EXPLICIT_GROUP=0
 
 for arg in "$@"; do
   case "$arg" in
-    --cask)    DO_CASK=1; EXPLICIT_GROUP=1 ;;
-    --all)     DO_CLI=1; DO_CASK=1; EXPLICIT_GROUP=1 ;;
+    --cask)    [[ $MODE == all ]] || MODE=cask ;;
+    --all)     MODE=all ;;
     --dry-run) DRY_RUN=1 ;;
     -h|--help) usage; exit 0 ;;
     *)         err "unknown flag: $arg"; usage; exit 1 ;;
   esac
 done
 
-# default when no group flag given: install CLI
-if [[ $EXPLICIT_GROUP -eq 0 ]]; then
-  DO_CLI=1
-fi
-
-# ---------- brew availability check ----------
 if ! command -v brew >/dev/null 2>&1; then
-  err "Homebrew not found."
+  err "Homebrew not found. Install it from https://brew.sh and re-run this script."
   cat <<'EOF' >&2
-
-Install Homebrew first:
-
   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-
-See https://brew.sh for details. Then re-run this script.
 EOF
   exit 1
 fi
 
-# ---------- package lists ----------
 CLI_FORMULAS=(
   # Yazi and related tools
   yazi
@@ -117,13 +83,12 @@ CLI_FORMULAS=(
   tlrc
   eza
   lsd
+  node
   markdownlint-cli2
   ruff
   uv
-  node
   kubernetes-cli
   gnupg
-  merve
 )
 
 CASKS=(
@@ -134,73 +99,60 @@ CASKS=(
   font-lxgw-wenkai
 )
 
-# ---------- install helpers ----------
 FAILED=()
 
-install_formula() {
-  local pkg="$1"
-  if brew list --formula "$pkg" >/dev/null 2>&1; then
-    skip "formula: $pkg (already installed)"
-    return 0
-  fi
-  if [[ $DRY_RUN -eq 1 ]]; then
-    info "[dry-run] would install formula: $pkg"
-    return 0
-  fi
-  info "installing formula: $pkg"
-  if brew install "$pkg"; then
-    ok "installed: $pkg 🍺"
-  else
-    err "failed to install: $pkg"
-    FAILED+=("formula:$pkg")
-  fi
+install_group() {
+  local kind="$1" installed="$2" pkg
+  shift 2
+
+  # Pad both ends so the first and last names also match as whole lines.
+  installed=$'\n'"$installed"$'\n'
+  for pkg in "$@"; do
+    if [[ $installed == *$'\n'"$pkg"$'\n'* ]]; then
+      skip "$kind: $pkg (already installed)"
+      continue
+    fi
+    if (( DRY_RUN )); then
+      info "[dry-run] would install $kind: $pkg"
+      continue
+    fi
+
+    info "installing $kind: $pkg"
+    if brew install "--$kind" "$pkg"; then
+      ok "installed: $pkg 🍺"
+    else
+      err "failed to install: $pkg"
+      FAILED+=("$kind:$pkg")
+    fi
+  done
 }
 
-install_cask() {
-  local pkg="$1"
-  if brew list --cask "$pkg" >/dev/null 2>&1; then
-    skip "cask: $pkg (already installed)"
-    return 0
-  fi
-  if [[ $DRY_RUN -eq 1 ]]; then
-    info "[dry-run] would install cask: $pkg"
-    return 0
-  fi
-  info "installing cask: $pkg"
-  if brew install --cask "$pkg"; then
-    ok "installed: $pkg 🍺"
-  else
-    err "failed to install: $pkg"
-    FAILED+=("cask:$pkg")
-  fi
-}
-
-# ---------- main flow ----------
-if [[ $DRY_RUN -eq 1 ]]; then
+if (( DRY_RUN )); then
   info "dry-run mode: no packages will be installed"
 fi
 
-if [[ $DO_CLI -eq 1 ]]; then
+# Read all requested lists before installing anything.
+if [[ $MODE != cask ]]; then
+  installed_formulas=$(brew list --formula -1) || exit 1
+fi
+if [[ $MODE != cli ]]; then
+  installed_casks=$(brew list --cask -1) || exit 1
+fi
+
+if [[ $MODE != cask ]]; then
   info "==> CLI formulas (${#CLI_FORMULAS[@]} packages)"
-  for pkg in "${CLI_FORMULAS[@]}"; do
-    install_formula "$pkg"
-  done
+  install_group formula "$installed_formulas" "${CLI_FORMULAS[@]}"
 fi
 
-if [[ $DO_CASK -eq 1 ]]; then
+if [[ $MODE != cli ]]; then
   info "==> Casks (${#CASKS[@]} packages)"
-  for pkg in "${CASKS[@]}"; do
-    install_cask "$pkg"
-  done
+  install_group cask "$installed_casks" "${CASKS[@]}"
 fi
 
-# ---------- summary ----------
 echo
-if [[ ${#FAILED[@]} -gt 0 ]]; then
+if (( ${#FAILED[@]} )); then
   warn "Some packages failed to install:"
-  for f in "${FAILED[@]}"; do
-    printf '  - %s\n' "$f" >&2
-  done
+  printf '  - %s\n' "${FAILED[@]}" >&2
   exit 1
 fi
 
