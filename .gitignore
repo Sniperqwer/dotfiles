@@ -1,4 +1,4 @@
-# Keep machine-local files out of Git. Allow only the listed root entries.
+# Ignore unlisted root entries to keep local settings private.
 /*
 !/.gitignore
 !/AGENTS.md
@@ -11,14 +11,13 @@
 !/install.sh
 !/shared/
 
-# Noise inside shared/.
 **/.DS_Store
 
-# Local-override convention (anti-typo).
+# Ignore local overrides even if they end up in shared/.
 shared/**/*.local
 shared/**/local.*
 
-# Yazi plugins: only my own; anything `ya pkg` installs is auto-ignored.
+# Track only custom Yazi plugins. Leave the rest to `ya pkg`.
 shared/yazi/plugins/*.yazi/
 !shared/yazi/plugins/open-typora.yazi/
 !shared/yazi/plugins/copy-content.yazi/

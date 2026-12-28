@@ -71,13 +71,13 @@ CLI_FORMULAS=(
   zsh-autosuggestions
   zsh-syntax-highlighting
 
-  # Editor / git / dotfiles tooling
+  # Editor, Git, and dotfiles tools
   neovim
   tmux
   lazygit
   stow
 
-  # Daily productivity CLI
+  # Command-line utilities
   jq
   tree
   tlrc
@@ -131,7 +131,7 @@ if (( DRY_RUN )); then
   info "dry-run mode: no packages will be installed"
 fi
 
-# Read all requested lists before installing anything.
+# Query all requested lists first to avoid a partial install if a query fails.
 if [[ $MODE != cask ]]; then
   installed_formulas=$(brew list --formula -1) || exit 1
 fi

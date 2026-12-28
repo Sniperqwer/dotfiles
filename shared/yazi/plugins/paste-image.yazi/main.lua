@@ -58,6 +58,7 @@ local function remove_placeholder(url)
 end
 
 local function trim_name(name)
+	-- Match U+3000 explicitly because Lua's %s checks individual bytes.
 	local fullwidth = "\227\128\128"
 	while true do
 		local before = name
@@ -118,6 +119,7 @@ local function run()
 		return
 	end
 
+	-- Skip the prompt if the user switched tabs, directories, or modes during the save.
 	if not same_context(tab, dir) then
 		notify("Image saved to " .. tostring(saved), "info")
 		return
@@ -171,6 +173,7 @@ local function run()
 
 	local ok, rerr = fs.rename(saved, target)
 	if not ok then
+		-- Keep the saved image and remove only the placeholder from fs.unique.
 		remove_placeholder(target)
 		notify("Failed to rename image: " .. tostring(rerr), "error")
 		reveal_if_here(tab, dir, saved)

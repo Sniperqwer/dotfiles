@@ -3,12 +3,11 @@ export PATH="$HOME/.local/bin:/opt/homebrew/sbin:/opt/homebrew/bin:$PATH"
 export STARSHIP_CONFIG=~/.config/starship/starship.toml
 export EDITOR="nvim"
 
-# 设置别名
 alias gc='cd ~/.config/'
 alias lg='lazygit'
 alias md='open -a "Typora"'
 
-# Copy command output to clipboard (safe: only works in a pipeline)
+# Copy piped or redirected input to the clipboard and echo it to the terminal.
 ccp() {
   if [ -t 0 ]; then
     echo "Usage: some_command | ccp" >&2
@@ -28,12 +27,13 @@ function y() {
 ZSH_HIGHLIGHTING="/opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
 ZSH_AUTOSUGGESTIONS="/opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh"
 
-# Activate shell integrations when their brew packages are installed.
+# Bind autosuggestion widgets only on the first prompt.
 ZSH_AUTOSUGGEST_MANUAL_REBIND=1
 [ -r "$ZSH_AUTOSUGGESTIONS" ] && source "$ZSH_AUTOSUGGESTIONS"
 
 if command -v starship >/dev/null 2>&1; then
   eval "$(starship init zsh)"
+  # Skip rendering the unused Starship right prompt.
   RPROMPT=''
 fi
 

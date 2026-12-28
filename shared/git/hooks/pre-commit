@@ -2,11 +2,11 @@
 # Require both READMEs when a tool directory is added, removed or renamed.
 set -e
 
-# Git runs at the worktree root. Match the same directory even via a symlink.
+# Limit this hook to ~/dotfiles even when accessed through a symlink.
 [[ . -ef "$HOME/dotfiles" ]] || exit 0
 unset GIT_GLOB_PATHSPECS GIT_ICASE_PATHSPECS
 
-# Compare only immediate tool directories. The first commit has no HEAD.
+# Compare only top-level tool directories. The first commit has no HEAD.
 before=""
 if git rev-parse --verify --quiet HEAD >/dev/null; then
   before=$(git ls-tree -d --name-only HEAD -- shared/)
